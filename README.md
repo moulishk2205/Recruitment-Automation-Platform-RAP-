@@ -1,36 +1,126 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# RAP Frontend
 
-## Getting Started
+**Recruitment Automation Platform** — web application.
+_Automate. Accelerate. Acquire the Best._
 
-First, run the development server:
+Next.js 15 (App Router) · React 19 · TypeScript (strict) · Tailwind CSS v4 · TanStack Query
+
+---
+
+## What this repository is
+
+The **frontend** repository of the four-repository RAP platform. It owns every user interface,
+and nothing else.
+
+| Repository  | Owns                                                | This repo? |
+| ----------- | --------------------------------------------------- | ---------- |
+| `frontend/` | UI, portals, dashboards, client-side auth lifecycle | **Yes**    |
+| `backend/`  | Business logic, REST APIs, workflow orchestration   | No         |
+| `agents/`   | CrewAI agents, matching, parsing, communication     | No         |
+| `database/` | PostgreSQL schema, Prisma, Redis, migrations        | No         |
+
+**Version 1 exposes the Recruiter Portal only.** The Employer, Candidate, Admin, and Support
+portals reuse the same foundations and are added in later versions.
+
+---
+
+## Current state
+
+The frontend is **complete for v1 and integrated with the NestJS backend** (audited 2026-07-28 —
+see [11 · Integration Audit](docs/11-integration-audit.md)).
+
+All eight Recruiter Portal screens render live data: authentication, dashboard, requirements,
+candidates, pipeline, submissions, interviews, and reports. There is **no mock data, no MSW, no fake
+users, and no simulated responses** anywhere in the repository.
+
+Not yet built: charts, detail pages, write actions (create/assign/transition), and the AI/CrewAI
+integration. Those are tracked in the audit's action plan.
+
+Point the app at an API with one variable:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+NEXT_PUBLIC_API_BASE_URL=http://localhost:4000/api/v1
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+When it is unset, every call short-circuits and screens render `BackendPendingState` naming the
+endpoint they need. See [Backend Integration](docs/10-backend-integration.md).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+---
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Quick start
 
-## Learn More
+```bash
+npm install
+cp .env.example .env.local
+npm run dev
+```
 
-To learn more about Next.js, take a look at the following resources:
+Open <http://localhost:3000>. With no backend configured you land on the sign-in screen; use
+**Continue in Developer Preview** to explore the Recruiter Portal. Full setup in
+[Getting Started](docs/01-getting-started.md).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Scripts
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Command             | Purpose                             |
+| ------------------- | ----------------------------------- |
+| `npm run dev`       | Dev server (Turbopack) on port 3000 |
+| `npm run build`     | Production build                    |
+| `npm run start`     | Serve the production build          |
+| `npm run typecheck` | `tsc --noEmit`                      |
+| `npm run lint`      | ESLint                              |
+| `npm run format`    | Prettier write                      |
 
-## Deploy on Vercel
+---
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Documentation
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Document                                                           | For                                         |
+| ------------------------------------------------------------------ | ------------------------------------------- |
+| [01 · Getting Started](docs/01-getting-started.md)                 | New frontend developers — setup, workflow   |
+| [02 · Folder Structure](docs/02-folder-structure.md)               | Where code lives and why                    |
+| [03 · Design System](docs/03-design-system.md)                     | Brand tokens, typography, theming           |
+| [04 · Component Reference](docs/04-components.md)                  | Every shared component and its props        |
+| [05 · Routing](docs/05-routing.md)                                 | Route table, groups, guards                 |
+| [06 · Authentication](docs/06-authentication.md)                   | Token lifecycle, refresh, sessions          |
+| [07 · RBAC & Permissions](docs/07-rbac.md)                         | Roles, permissions, gating                  |
+| [08 · API Contracts](docs/08-api-contracts.md)                     | **Backend team** — every endpoint           |
+| [09 · State & Data Fetching](docs/09-state-and-data.md)            | Query patterns, the four UI states          |
+| [10 · Backend Integration](docs/10-backend-integration.md)         | **Backend team** — how to connect           |
+| [11 · Integration Audit](docs/11-integration-audit.md)             | Live backend integration findings + fixes   |
+| [12 · Operations Portal Audit](docs/12-operations-portal-audit.md) | Phase 2 backend capability matrix + IA      |
+| [13 · Backend Gap Analysis](docs/13-backend-gap-analysis.md)       | **Backend team** — completion specification |
+| [`openapi.yaml`](docs/openapi.yaml)                                | **Backend team** — machine-readable spec    |
+
+> **Backend developers:** start at [08 · API Contracts](docs/08-api-contracts.md) and
+> [`openapi.yaml`](docs/openapi.yaml). You do not need to read the frontend code.
+
+---
+
+## Architectural commitments
+
+Deliberate, and not to be relaxed without a team decision:
+
+1. **The repository structure is fixed.** It matches the approved architecture diagram. No
+   monorepo tooling, no renamed or added application folders.
+2. **No mock infrastructure.** Absent data is represented by real UI states, never invented records.
+3. **Contracts before endpoints.** Every response is parsed through a Zod schema, so a backend
+   contract change fails loudly at the boundary instead of silently deep inside a component.
+4. **The backend is the authority on access.** Client-side RBAC hides controls the user cannot
+   use; it is never the only check.
+5. **Every data surface handles four states** — loading, empty, error, and backend-pending.
+
+---
+
+## Development preview mode
+
+A local-only shortcut that opens protected screens without credentials or a backend. It issues no
+token, fabricates no user data, and stubs no API response — data panels still show their pending
+state. It is aliased out of production builds entirely, and enabling it in a production build is a
+hard build failure. See
+[Getting Started → Development preview mode](docs/01-getting-started.md#development-preview-mode).
+
+---
+
+## License
+
+Proprietary — internal use only.

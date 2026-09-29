@@ -30,11 +30,16 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-.env*
+# env files — secrets stay local, but the contract (.env.example) is committed
+.env
+.env.*
+!.env.example
 
 # vercel
 .vercel
+
+# local 21st.dev component references (not part of the shipped app)
+/.reference-21st
 
 # typescript
 *.tsbuildinfo
