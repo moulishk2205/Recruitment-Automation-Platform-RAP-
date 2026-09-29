@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from shared.schemas import RequirementSchema, ResumeSchema
 from shared.compliance_config import NOTICE_CONFIG
+from shared.notice_period import parse_notice_period_days
 
 from .base_rule import BaseRule
 from .models import RuleCategory, RuleResult, RuleSeverity
@@ -65,10 +66,39 @@ class NoticePeriodRule(BaseRule):
         issues = []
 
         # -------------------------------------------------
+        # Normalise both sides to days
+        # -------------------------------------------------
+        #
+        # These fields are free text. Comparing them as strings is not merely
+        # imprecise, it is wrong in the unsafe direction: "180 Days" <= "30 Days"
+        # is True lexicographically, so a six-month notice period scored a
+        # perfect match. Both sides are converted to integer days first.
+
+        required_days = parse_notice_period_days(required_notice)
+        candidate_days = parse_notice_period_days(candidate_notice)
+
+        if required_days is None:
+            # The requirement itself is unintelligible — nothing to enforce.
+            self.log_complete(100.0)
+            return self.success()
+
+        if candidate_days is None:
+            return self.failure(
+                message=(
+                    "Candidate notice period could not be interpreted "
+                    f"(value: '{candidate_notice}')."
+                ),
+                severity=RuleSeverity.WARNING,
+                suggestion=(
+                    "Confirm the notice period in days before recruiter review."
+                ),
+            )
+
+        # -------------------------------------------------
         # Candidate satisfies requirement
         # -------------------------------------------------
 
-        if candidate_notice <= required_notice:
+        if candidate_days <= required_days:
             self.log_complete(score)
             return self.success(score=score)
 
@@ -76,7 +106,7 @@ class NoticePeriodRule(BaseRule):
         # Candidate exceeds requirement
         # -------------------------------------------------
 
-        difference = candidate_notice - required_notice
+        difference = candidate_days - required_days
 
         if difference <= NOTICE_CONFIG.maximum_notice_days:
 

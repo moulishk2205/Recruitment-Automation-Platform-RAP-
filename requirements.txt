@@ -1,21 +1,32 @@
-# Web Framework
+# =============================================================================
+# RAP AI Service — runtime dependencies
+# =============================================================================
+# Pinned. Every entry below is imported by application code; nothing is
+# aspirational. Verify with:  python -m scripts.check_deps
+# =============================================================================
+
+# ---- Web framework (AI service layer consumed by the RAP backend) -----------
 fastapi==0.115.0
 uvicorn[standard]==0.30.6
 
-# AI Framework
-crewai==0.114.0
+# ---- Google Gemini ----------------------------------------------------------
+# The code imports `from google import genai` / `from google.genai import types`,
+# which is the google-genai SDK. The legacy `google-generativeai` package is a
+# DIFFERENT SDK (`import google.generativeai as genai`) and is NOT used anywhere
+# in this repository — it was removed to end the dependency drift.
+google-genai==1.20.0
 
-# Google Gemini
-google-generativeai==0.8.5
-
-# Environment Variables
+# ---- Environment / configuration --------------------------------------------
 python-dotenv==1.0.1
 
-# Data Validation
+# ---- Data validation / contracts --------------------------------------------
 pydantic==2.10.6
+pydantic-settings==2.7.1
 
-# PDF Processing
+# ---- Document processing -----------------------------------------------------
 pypdf==5.4.0
 
-# Utilities
-requests==2.32.3
+# ---- Outbound HTTP (sourcing provider adapters) ------------------------------
+# Pinned to the version google-genai 1.20.0 resolves to. Do not downgrade to
+# 0.27.x — that combination is unsatisfiable (verified: ResolutionImpossible).
+httpx==0.28.1

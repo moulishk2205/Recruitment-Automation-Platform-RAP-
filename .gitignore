@@ -17,3 +17,13 @@ env/
 
 # VS Code
 .vscode/
+# Coverage
+.coverage
+htmlcov/
+.coverage.*
+
+# Local venvs
+.venv*/
+
+# macOS
+.DS_Store

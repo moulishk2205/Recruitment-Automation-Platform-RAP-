@@ -100,7 +100,11 @@ class EducationRule(BaseRule):
 
         self.log_complete(0.0)
 
-        return self.failure(
+        # `partial` (not `failure`) because this branch already built its own
+        # issue list. `failure` takes a message and constructs the issue itself;
+        # calling it with `issues=` raised TypeError on every non-matching
+        # qualification, which broke the whole compliance run.
+        return self.partial(
             score=0.0,
             issues=issues,
         )

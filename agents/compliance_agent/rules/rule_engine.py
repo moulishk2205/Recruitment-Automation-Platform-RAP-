@@ -90,12 +90,16 @@ class RuleEngine:
 
         failed_rules = len(results) - passed_rules
 
+        total_rules = len(self.rules)
+
         return ComplianceReport(
             overall_score=round(overall_score, 2),
             passed_rules=passed_rules,
             failed_rules=failed_rules,
+            total_rules=total_rules,
             issues=issues,
             rule_results=results,
+            summary="",
         )
 
     def add_rule(

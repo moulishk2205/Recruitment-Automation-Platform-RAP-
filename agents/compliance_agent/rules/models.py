@@ -147,6 +147,13 @@ class ConfidenceReport(BaseModel):
     """
     Represents confidence metrics for the
     compliance evaluation.
+
+    `completion_percentage` and `total_issues` are the evidence behind the
+    confidence figure — a recruiter asking "how sure is this?" needs to see how
+    many rules actually passed, not just a number. The ConfidenceEngine has
+    always produced them; they were previously absent from this model, so every
+    construction raised ValidationError and no compliance evaluation could
+    complete.
     """
 
     confidence_score: float = Field(
@@ -156,4 +163,12 @@ class ConfidenceReport(BaseModel):
 
     confidence_level: str
 
-    explanation: str
+    explanation: str = ""
+
+    completion_percentage: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=100.0,
+    )
+
+    total_issues: int = 0

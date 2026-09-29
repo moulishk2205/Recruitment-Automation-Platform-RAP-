@@ -1,7 +1,16 @@
-from agents.requirement_agent.service import RequirementService
+"""
+Recruitment Automation Platform
+
+Application Entry Point
+"""
+
+from orchestrator.pipeline import RecruitmentPipeline
 
 
-def main():
+def main() -> None:
+    """
+    Execute the complete Recruitment Automation Pipeline.
+    """
 
     job_description = """
 We are looking for a Senior Python Backend Developer.
@@ -37,13 +46,67 @@ Notice Period:
 30 Days
 """
 
-    service = RequirementService()
+    resumes = [
+        """
+John Doe
 
-    requirement = service.extract_requirement(job_description)
+Email: john.doe@gmail.com
+Phone: +91 9876543210
 
-    print("\n========== EXTRACTED REQUIREMENT ==========\n")
+Location: Chennai
 
-    print(requirement.model_dump_json(indent=4))
+Experience:
+4 Years
+
+Current Company:
+ABC Technologies
+
+Current Designation:
+Python Backend Developer
+
+Skills:
+- Python
+- FastAPI
+- PostgreSQL
+- Docker
+- AWS
+- Redis
+
+Education:
+B.E Computer Science
+
+Certifications:
+AWS Certified Developer
+
+Projects:
+Hospital Management System
+E-Commerce API
+
+Languages:
+English
+Tamil
+
+GitHub:
+https://github.com/johndoe
+
+LinkedIn:
+https://linkedin.com/in/johndoe
+"""
+    ]
+
+    pipeline = RecruitmentPipeline()
+
+    result = pipeline.run(
+        job_description=job_description,
+        resume_texts=resumes,
+    )
+
+    print("\n")
+    print("=" * 80)
+    print("RECRUITMENT AUTOMATION PLATFORM")
+    print("=" * 80)
+
+    print(result.model_dump_json(indent=4))
 
 
 if __name__ == "__main__":

@@ -50,9 +50,18 @@ class ConfidenceEngine:
             else 0.0
         )
 
+        total_issues = len(report.issues)
+
+        explanation = (
+            f"{level} confidence: {report.passed_rules} of {total_rules} "
+            f"rules passed ({round(completion, 2)}% completion) with "
+            f"{total_issues} issue(s) recorded."
+        )
+
         return ConfidenceReport(
             confidence_score=round(score, 2),
             confidence_level=level,
+            explanation=explanation,
             completion_percentage=round(completion, 2),
-            total_issues=len(report.issues),
+            total_issues=total_issues,
         )

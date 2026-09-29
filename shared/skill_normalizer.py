@@ -37,6 +37,7 @@ SKILL_ALIASES = {
     # React
     "reactjs": "react",
     "react.js": "react",
+    "react js": "react",
     "react": "react",
 
     # Next
@@ -47,9 +48,11 @@ SKILL_ALIASES = {
     # Vue
     "vue.js": "vue",
     "vuejs": "vue",
+    "vue js": "vue",
 
     # Angular
     "angularjs": "angular",
+    "angular js": "angular",
 
     # SQL Server
     "ms sql": "sqlserver",
