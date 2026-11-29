@@ -1,0 +1,39 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Environment variables
+.env
+
+# Pytest
+.pytest_cache/
+
+# VS Code
+.vscode/
+# Coverage
+.coverage
+htmlcov/
+.coverage.*
+
+# Local venvs
+.venv*/
+
+# macOS
+.DS_Store
+
+# Sourcing runtime data — caches and candidate resumes (PII) are never committed
+data/cache/
+data/.crawlee/
+storage/
+data/resume_inbox/**
+!data/resume_inbox/
+!data/resume_inbox/README.md
+!data/resume_inbox/*/
+!data/resume_inbox/*/.gitkeep

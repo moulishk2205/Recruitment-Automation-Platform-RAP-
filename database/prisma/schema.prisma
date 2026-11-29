@@ -1,0 +1,746 @@
+// =============================================================================
+// RAP backend — PostgreSQL schema (Prisma ORM).
+//
+// System of record for the whole platform. The Python agents service is
+// stateless-of-record: it delivers sourcing results to the backend callback,
+// which persists them here.
+//
+// Design notes
+// - Status/enum-ish columns are stored as String to match the rich domain enums
+//   in packages/shared without enum drift between DB and code.
+// - Cross-entity links are indexed scalar FK columns (integrity enforced in the
+//   application/service layer); this keeps migrations + seeds order-independent.
+//   Add `@relation` constraints later if DB-level enforcement is desired.
+// - Nested value objects (references, timelines, comments, line items, feedback)
+//   are Json; arrays are native Postgres arrays.
+// - Audit columns (createdAt/updatedAt) on every mutable table.
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---- Identity & access ------------------------------------------------------
+model User {
+  id             String    @id @default(uuid())
+  email          String    @unique
+  passwordHash   String
+  firstName      String
+  lastName       String
+  roles          String[]
+  permissions    String[]  @default([])
+  status         String    @default("ACTIVE")
+  organizationId String?
+  jobTitle       String?
+  avatarUrl      String?
+  phone          String?
+  mfaEnabled     Boolean   @default(false)
+  lastLoginAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  @@index([status])
+  @@index([organizationId])
+  @@index([lastLoginAt])
+}
+
+model RecruiterProfile {
+  id              String   @id @default(uuid())
+  userId          String   @unique
+  displayName     String
+  email           String
+  phone           String?
+  timeZone        String?
+  specializations String[] @default([])
+  weeklyTarget    Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model EmployerProfile {
+  id                 String   @id @default(uuid())
+  userId             String   @unique
+  organizationId     String
+  companyName        String
+  website            String?
+  industry           String?
+  location           String?
+  about              String?
+  primaryContactName String?
+  contactEmail       String?
+  contactPhone       String?
+  logoUrl            String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+// ---- Accounts / clients -----------------------------------------------------
+model Account {
+  id                String   @id @default(uuid())
+  name              String
+  industry          String?
+  status            String   @default("PROSPECT")
+  ownerId           String?
+  ownerName         String?
+  contractStartDate DateTime?
+  contractEndDate   DateTime?
+  slaPolicyId       String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([status])
+  @@index([ownerId])
+}
+
+model AccountContact {
+  id        String   @id @default(uuid())
+  accountId String
+  name      String
+  title     String?
+  email     String
+  phone     String?
+  createdAt DateTime @default(now())
+
+  @@index([accountId])
+}
+
+// ---- Requirements (recruiter workflow v2: REQ_ID = reference) ---------------
+model Requirement {
+  id                      String    @id @default(uuid())
+  reference               String    @unique // RQ-YY-NNNNNNN
+  title                   String
+  clientName              String
+  endClientName           String?
+  endClientVisible        Boolean   @default(false)
+  location                String
+  remote                  Boolean   @default(false)
+  employmentType          String
+  status                  String
+  priority                String
+  openings                Int       @default(1)
+  submittedCount          Int       @default(0)
+  minExperienceYears      Float?
+  skills                  String[]  @default([])
+  rateMin                 Float?
+  rateMax                 Float?
+  currency                String    @default("USD")
+  description             String?
+  workAuthorizationsAllowed String[] @default([])
+  taxTermsAllowed         String[]  @default([])
+  accountId               String?
+  employerId              String?
+  vendorId                String?
+  ownerId                 String?
+  ownerName               String?
+  assignedRecruiterId     String?
+  targetCloseDate         DateTime?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+  deletedAt               DateTime?
+
+  @@index([status])
+  @@index([priority])
+  @@index([assignedRecruiterId])
+  @@index([accountId])
+  @@index([clientName])
+  @@index([createdAt])
+}
+
+// ---- Candidates (scoped to a requirement in workflow v2) --------------------
+model Candidate {
+  id                       String    @id @default(uuid())
+  requirementId            String?
+  firstName                String
+  lastName                 String
+  email                    String
+  phone                    String?
+  headline                 String?
+  location                 String?
+  timeZone                 String?
+  avatarUrl                String?
+  status                   String    @default("NEW")
+  matchScore               Int?
+  experienceYears          Float?
+  skills                   String[]  @default([])
+  workAuthorization        String?
+  workAuthExpiry           String?
+  noticePeriodDays         Int?
+  source                   String?
+  linkedin                 String? // linkedin.com profile URLs only
+  sourceUrl                String? // exact page where RAP found the person; null for files
+  sourcedAt                DateTime? // when RAP retrieved it (primary source)
+  provenance               Json      @default("[]") // one entry per contributing source
+  onProject                Boolean   @default(false)
+  lastProjectEndDate       String?
+  relocation               Boolean   @default(false)
+  travelPercent            Int?
+  references               Json      @default("[]")
+  resumeCleaned            Boolean   @default(false)
+  vendorId                 String?
+  ssnLast4                 String? // full SSN is never stored; encrypt at rest (S5)
+  consentGiven             Boolean   @default(false)
+  communicationPreferences Json      @default("{}")
+  ownerId                  String?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+  deletedAt                DateTime?
+
+  @@index([requirementId])
+  @@index([status])
+  @@index([email])
+  @@index([updatedAt])
+}
+
+// ---- Pipeline / submissions / interviews / offers / placements --------------
+model PipelineEntry {
+  id               String   @id @default(uuid())
+  candidateId      String
+  candidateName    String
+  requirementId    String
+  requirementTitle String
+  stage            String
+  isBackup         Boolean  @default(false)
+  matchScore       Int?
+  recruiterId      String?
+  screeningPassed  Boolean?
+  notes            Json     @default("[]")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([candidateId, requirementId])
+  @@index([requirementId, stage])
+  @@index([recruiterId])
+}
+
+model Submission {
+  id               String   @id @default(uuid())
+  reference        String   @unique
+  candidateId      String
+  candidateName    String
+  requirementId    String
+  requirementTitle String
+  clientName       String
+  recruiterId      String?
+  recruiterName    String?
+  status           String
+  primary          Boolean  @default(true)
+  taxTerm          String?
+  submittedRate    Float?
+  currency         String   @default("USD")
+  pipelineEntryId  String?
+  compliance       Json?
+  rmDecisionById   String?
+  rmNotes          String?
+  amSubmittedById  String?
+  timeline         Json     @default("[]")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([requirementId])
+  @@index([candidateId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Interview {
+  id               String   @id @default(uuid())
+  candidateId      String
+  candidateName    String
+  requirementId    String
+  requirementTitle String
+  clientName       String
+  submissionId     String?
+  round            Int      @default(1)
+  mode             String
+  status           String
+  scheduledAt      DateTime
+  timeZone         String?
+  durationMinutes  Int      @default(45)
+  interviewers     String[] @default([])
+  meetingUrl       String?
+  recruiterId      String?
+  feedback         Json?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([scheduledAt])
+  @@index([candidateId])
+  @@index([requirementId])
+  @@index([status])
+}
+
+model Offer {
+  id               String   @id @default(uuid())
+  reference        String   @unique
+  candidateId      String
+  candidateName    String
+  requirementId    String
+  requirementTitle String
+  clientName       String
+  submissionId     String?
+  pipelineEntryId  String?
+  status           String
+  billRate         Float?
+  payRate          Float?
+  currency         String   @default("USD")
+  startDate        String?
+  location         String?
+  taxTerm          String?
+  createdById      String?
+  decidedById      String?
+  decisionNote     String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([candidateId])
+  @@index([requirementId])
+  @@index([status])
+}
+
+model Placement {
+  id               String   @id @default(uuid())
+  offerId          String   @unique
+  candidateId      String
+  candidateName    String
+  requirementId    String
+  requirementTitle String
+  clientName       String
+  status           String
+  startDate        String
+  endDate          String?
+  billRate         Float?
+  currency         String   @default("USD")
+  nextFollowUpAt   String?
+  followUps        Json     @default("[]")
+  recruiterId      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([candidateId])
+  @@index([requirementId])
+  @@index([status])
+}
+
+// ---- Documents / notifications / audit --------------------------------------
+model Document {
+  id           String   @id @default(uuid())
+  ownerType    String
+  ownerId      String
+  type         String
+  status       String
+  fileName     String
+  storageKey   String
+  sensitive    Boolean  @default(false)
+  expiresAt    String?
+  uploadedById String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([ownerType, ownerId])
+  @@index([status])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  type      String
+  title     String
+  message   String
+  read      Boolean  @default(false)
+  data      Json?
+  createdAt DateTime @default(now())
+
+  @@index([userId, read])
+}
+
+model NotificationPreference {
+  userId String  @id
+  inApp  Boolean @default(true)
+  email  Boolean @default(true)
+  sms    Boolean @default(false)
+}
+
+model DeliveryRecord {
+  id                String   @id @default(uuid())
+  notificationId    String
+  channel           String
+  status            String
+  idempotencyKey    String
+  attempts          Int      @default(1)
+  providerMessageId String?
+  createdAt         DateTime @default(now())
+
+  @@index([idempotencyKey])
+}
+
+model ScheduledReminder {
+  id        String   @id @default(uuid())
+  userId    String
+  type      String
+  title     String
+  message   String
+  data      Json?
+  dueAt     DateTime
+  delivered Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([delivered, dueAt])
+}
+
+model AuditLog {
+  id            String   @id @default(uuid())
+  action        String
+  actorId       String?
+  actorRoles    String[] @default([])
+  targetType    String?
+  targetId      String?
+  success       Boolean  @default(true)
+  metadata      Json?
+  correlationId String?
+  ip            String?
+  timestamp     DateTime @default(now())
+
+  @@index([timestamp])
+  @@index([actorId])
+  @@index([action])
+  @@index([targetType, targetId])
+  @@index([correlationId])
+}
+
+// ---- Messaging (candidate <-> recruiter) ------------------------------------
+model Message {
+  id                 String   @id @default(uuid())
+  candidateId        String
+  fromUserId         String?
+  fromRole           String
+  body               String
+  readByCounterparty Boolean  @default(false)
+  createdAt          DateTime @default(now())
+
+  @@index([candidateId])
+}
+
+// ---- Billing ----------------------------------------------------------------
+model Invoice {
+  id             String   @id @default(uuid())
+  number         String   @unique
+  organizationId String
+  subscriptionId String?
+  placementId    String?
+  status         String   @default("DRAFT")
+  currency       String   @default("USD")
+  amount         Float
+  lineItems      Json     @default("[]")
+  issueDate      DateTime
+  dueDate        DateTime
+  paidAt         DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([status])
+}
+
+model Subscription {
+  id             String   @id @default(uuid())
+  organizationId String
+  plan           String
+  status         String
+  seats          Int
+  pricePerSeat   Float
+  currency       String   @default("USD")
+  renewsAt       DateTime
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+// ---- Compliance / master data ----------------------------------------------
+model Vendor {
+  id              String    @id @default(uuid())
+  name            String
+  ncaSigned       Boolean   @default(false)
+  ncaSignedAt     DateTime?
+  rateConfirmed   Boolean   @default(false)
+  rateConfirmedAt DateTime?
+  isH1BSponsor    Boolean   @default(false)
+  h1bVerified     Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model MasterDataItem {
+  id       String @id @default(uuid())
+  category String
+  code     String
+  label    String
+  metadata Json?
+
+  @@unique([category, code])
+  @@index([category])
+}
+
+// ---- Support ----------------------------------------------------------------
+model Ticket {
+  id          String   @id @default(uuid())
+  reference   String   @unique
+  subject     String
+  description String
+  status      String
+  priority    String
+  requesterId String?
+  assigneeId  String?
+  resolution  String?
+  comments    Json     @default("[]")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status])
+  @@index([priority])
+  @@index([assigneeId])
+}
+
+model KbArticle {
+  id        String   @id @default(uuid())
+  slug      String   @unique
+  title     String
+  category  String
+  body      String
+  tags      String[] @default([])
+  published Boolean  @default(false)
+  authorId  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([category])
+  @@index([published])
+}
+
+// ---- Operations: SLA / escalation / teams ----------------------------------
+model SlaPolicy {
+  id            String   @id @default(uuid())
+  name          String
+  entityType    String
+  fromStatus    String
+  toStatus      String
+  targetHours   Int
+  warnAtPercent Int
+  severity      String
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+}
+
+model SlaBreach {
+  id           String    @id @default(uuid())
+  policyId     String
+  policyName   String
+  entityType   String
+  entityId     String
+  entityLabel  String
+  ownerId      String?
+  ownerName    String?
+  dueAt        DateTime
+  breachedAt   DateTime?
+  status       String
+  elapsedHours Float
+  targetHours  Int
+
+  @@index([status, dueAt])
+  @@index([ownerId])
+}
+
+model Escalation {
+  id         String    @id @default(uuid())
+  reason     String
+  entityType String
+  entityId   String
+  raisedBy   String
+  raisedAt   DateTime  @default(now())
+  assignedTo String?
+  severity   String
+  status     String    @default("OPEN")
+  resolvedAt DateTime?
+  resolution String?
+
+  @@index([status])
+}
+
+model Team {
+  id        String   @id @default(uuid())
+  name      String
+  managerId String
+  createdAt DateTime @default(now())
+}
+
+model TeamMember {
+  teamId  String
+  userId  String
+  addedAt DateTime @default(now())
+
+  @@id([teamId, userId])
+  @@index([userId])
+}
+
+// ---- AI: generic jobs + prompt registry ------------------------------------
+model AiJob {
+  id              String    @id @default(uuid())
+  agent           String
+  status          String
+  entityType      String?
+  entityId        String?
+  promptVersionId String?
+  attempts        Int       @default(0)
+  maxAttempts     Int       @default(3)
+  inputHash       String
+  output          Json?
+  error           String?
+  tokensIn        Int?
+  tokensOut       Int?
+  costEstimate    Float?
+  queuedAt        DateTime  @default(now())
+  startedAt       DateTime?
+  finishedAt      DateTime?
+  latencyMs       Int?
+  correlationId   String
+
+  @@index([status, queuedAt])
+  @@index([agent])
+  @@index([entityType, entityId])
+  @@index([correlationId])
+}
+
+model PromptTemplate {
+  id        String   @id @default(uuid())
+  agent     String
+  name      String
+  createdAt DateTime @default(now())
+}
+
+model PromptVersion {
+  id         String   @id @default(uuid())
+  templateId String
+  version    Int
+  body       String
+  createdAt  DateTime @default(now())
+
+  @@index([templateId])
+}
+
+// ---- AI: per-requirement sourcing jobs (recruiter workflow v2) --------------
+model AISourcingJob {
+  id                 String    @id @default(uuid())
+  requirementId      String
+  reqId              String
+  status             String
+  currentStep        String
+  dispatched         Boolean   @default(false)
+  totalProfilesFound Int       @default(0)
+  profilesProcessed  Int       @default(0)
+  candidateIds       String[]  @default([])
+  errorLog           String?
+  createdBy          String?
+  startedAt          DateTime  @default(now())
+  completedAt        DateTime?
+
+  @@index([requirementId])
+  @@index([status])
+}
+
+// ---- Sourcing requests (legacy §5F: recruiter-initiated source request) ------
+model SourcingRequest {
+  id            String   @id @default(uuid())
+  requirementId String
+  sources       String[] @default([])
+  booleanQuery  String?
+  note          String?
+  status        String
+  aiJobRef      String?
+  requestedById String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([requirementId])
+  @@index([status])
+}
+
+// ---- Exports ----------------------------------------------------------------
+model ExportJob {
+  id          String    @id @default(uuid())
+  type        String
+  format      String
+  status      String
+  filters     Json?
+  output      Json?
+  downloadUrl String?
+  error       String?
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
+  finishedAt  DateTime?
+}
+
+// ---------------------------------------------------------------------------
+// Candidate email outreach (2026-10-24)
+// ---------------------------------------------------------------------------
+
+/// Per-user sender settings for outreach email. The SMTP password is stored
+/// encrypted (AES-256-GCM, key in MAIL_SECRET_KEY) and is never returned.
+model MailSettings {
+  id                    String    @id @default(uuid())
+  userId                String    @unique
+  fromName              String
+  fromEmail             String
+  replyTo               String?
+  smtpHost              String
+  smtpPort              Int
+  smtpSecure            Boolean   @default(true)
+  smtpUser              String
+  smtpPasswordEncrypted String?
+  verifiedAt            DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+/// Outreach email template with {{placeholder}} personalisation.
+model EmailTemplate {
+  id        String   @id @default(uuid())
+  ownerId   String
+  name      String
+  subject   String
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([ownerId, name])
+}
+
+/// One row per recipient per send: what was sent, to whom, and the outcome.
+model OutreachEmail {
+  id                String   @id @default(uuid())
+  batchId           String
+  idempotencyKey    String
+  candidateId       String
+  requirementId     String?
+  templateId        String?
+  toEmail           String
+  subject           String
+  body              String
+  status            String
+  error             String?
+  providerMessageId String?
+  sentById          String
+  createdAt         DateTime @default(now())
+
+  @@index([candidateId])
+  @@index([requirementId])
+  @@index([batchId])
+  @@index([idempotencyKey])
+}

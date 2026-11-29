@@ -1,0 +1,894 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* ===========================================================================
+   RAP — Recruitment Automation Platform
+   Design tokens derived from the approved RAP Brand Identity sheet.
+   "Automate. Accelerate. Acquire the Best."
+   =========================================================================== */
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ---------------------------------------------------------------------------
+   1. Raw brand palette — immutable brand constants.
+      These are the literal values from the brand sheet and must not be
+      re-tinted. Semantic tokens below reference these.
+   --------------------------------------------------------------------------- */
+:root {
+  /* Primary */
+  --rap-midnight: #0a0f1c;
+  --rap-royal: #0f172a;
+  --rap-teal: #0ea5a5;
+  --rap-emerald: #10b981;
+  --rap-gold: #f5c542;
+  --rap-ivory: #f7f7f2;
+
+  /* Secondary */
+  --rap-charcoal: #1a1f2e;
+  --rap-slate: #334155;
+  --rap-steel: #475569;
+  --rap-light-teal: #14b8a6;
+  --rap-amber: #f59e0b;
+  --rap-coral: #ef4444;
+  --rap-sand: #e8e2d5;
+
+  /* Brand gradients */
+  --rap-gradient-teal: linear-gradient(90deg, #0ea5a5 0%, #0f172a 100%);
+  --rap-gradient-gold: linear-gradient(90deg, #f5c542 0%, #f59e0b 100%);
+
+  /* Recruitment status colours (brand sheet, section 07) */
+  --rap-status-new: #3b82f6;
+  --rap-status-progress: #f5c542;
+  --rap-status-shortlisted: #0ea5a5;
+  --rap-status-rejected: #ef4444;
+}
+
+/* ---------------------------------------------------------------------------
+   2. Semantic tokens — LIGHT (default).
+      The brand sheet's web dashboard is light-first; dark is a full peer.
+   --------------------------------------------------------------------------- */
+:root {
+  --background: #ffffff;
+  --foreground: var(--rap-royal);
+
+  --surface: #ffffff;
+  --surface-muted: #f8fafc;
+  --surface-sunken: var(--rap-ivory);
+
+  --card: #ffffff;
+  --card-foreground: var(--rap-royal);
+
+  --popover: #ffffff;
+  --popover-foreground: var(--rap-royal);
+
+  /* Teal is the primary action colour; gold is reserved for emphasis/CTA. */
+  --primary: var(--rap-teal);
+  --primary-foreground: #ffffff;
+  --primary-hover: #0c8f8f;
+
+  --secondary: #f1f5f9;
+  --secondary-foreground: var(--rap-royal);
+
+  --accent: var(--rap-gold);
+  --accent-foreground: var(--rap-midnight);
+  --accent-hover: var(--rap-amber);
+
+  --muted: #f1f5f9;
+  /* Steel = 4.9:1 on white — passes WCAG AA for body text. */
+  --muted-foreground: var(--rap-steel);
+
+  --destructive: var(--rap-coral);
+  --destructive-foreground: #ffffff;
+
+  --success: var(--rap-emerald);
+  --success-foreground: #ffffff;
+
+  --warning: var(--rap-amber);
+  --warning-foreground: var(--rap-midnight);
+
+  --info: var(--rap-status-new);
+  --info-foreground: #ffffff;
+
+  --border: #e2e8f0;
+  --input: #e2e8f0;
+  --ring: var(--rap-teal);
+
+  /* Table row hover. A cool near-white — cool because the teal primary reads
+     as cool, and a neutral gray next to it looks dirty. */
+  --row-hover: #f8fbfd;
+
+  /* Sidebar shell */
+  --sidebar: var(--rap-royal);
+  --sidebar-foreground: #cbd5e1;
+  --sidebar-active: var(--rap-teal);
+  --sidebar-active-foreground: #ffffff;
+  --sidebar-border: #1e293b;
+  --sidebar-accent: #1e293b;
+
+  /* Chart series — accessible, brand-derived, distinguishable in both themes */
+  --chart-1: var(--rap-teal);
+  --chart-2: var(--rap-gold);
+  --chart-3: var(--rap-emerald);
+  --chart-4: var(--rap-status-new);
+  --chart-5: var(--rap-steel);
+  --chart-6: var(--rap-coral);
+
+  /* Radius. A ramp, not a grab-bag — every surface picks the step that matches
+     its size, so a 24px chip and a 400px dialog are not both `rounded-xl`.
+       sm  controls inside a field (checkbox, swatch)
+       md  inputs, buttons, menu items
+       lg  cards, panels, popovers
+       xl  dialogs, sheets — the largest surfaces
+       pill  badges, avatars, segmented controls */
+  --radius: 0.375rem;
+  --radius-pill: 9999px;
+
+  /* Elevation — soft, wide, low-opacity. Flat 0 2px 4px reads as "unfinished";
+     a wider spread at lower alpha reads as depth without visual weight. (§18) */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.05);
+  --shadow-lg: 0 8px 32px rgba(15, 23, 42, 0.06);
+
+  /* -------------------------------------------------------------------------
+     Motion system. One vocabulary, used everywhere.
+
+     Three curves, chosen by what the element is doing — not by taste:
+       enter/exit      → --ease-out     (starts fast; the user sees movement
+                                         at the instant they are watching)
+       move/morph      → --ease-in-out  (already on screen, going A → B)
+       sheets/drawers  → --ease-drawer  (iOS/Ionic curve, long settle)
+     `ease` is correct for hover and colour; `linear` for progress. Neither
+     needs a token — they are CSS keywords and reading them inline is clearer.
+
+     There is deliberately no --ease-in. It starts slow, which delays the one
+     moment the user is looking hardest, and reads as lag.
+     ------------------------------------------------------------------------- */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Durations are named for the job, not the number, so call sites read as
+     intent. Every UI value sits under 300ms; --duration-slow is the ceiling
+     and is reserved for modals and drawers, which travel further. */
+  --duration-instant: 0ms; /* high-frequency + keyboard actions: no motion */
+  --duration-press: 140ms; /* :active feedback */
+  --duration-fast: 150ms; /* hover, colour, focus */
+  --duration-base: 190ms; /* dropdowns, popovers, tabs */
+  --duration-slow: 240ms; /* modals, drawers, sheets */
+
+  /* Legacy aliases. Kept so existing call sites keep compiling; new code
+     should use the --duration-* names above. */
+  --dur-fast: var(--duration-fast);
+  --dur-base: var(--duration-base);
+  --dur-slow: var(--duration-slow);
+
+  /* Press scale. One value, so every pressable surface answers identically. */
+  --press-scale: 0.97;
+
+  /* Glass — the 20%. Frosted, never transparent. (§2, §5) */
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.45);
+  --glass-card-bg: rgba(255, 255, 255, 0.68);
+  --glass-card-border: rgba(255, 255, 255, 0.55);
+  --glass-blur: 18px;
+}
+
+/* ---------------------------------------------------------------------------
+   3. Semantic tokens — DARK.
+      Anchored on Midnight/Charcoal from the brand sheet's hero treatment.
+   --------------------------------------------------------------------------- */
+.dark {
+  --background: var(--rap-midnight);
+  --foreground: #e2e8f0;
+
+  --surface: var(--rap-charcoal);
+  --surface-muted: #151a27;
+  --surface-sunken: #070b14;
+
+  --card: var(--rap-charcoal);
+  --card-foreground: #e2e8f0;
+
+  --popover: var(--rap-charcoal);
+  --popover-foreground: #e2e8f0;
+
+  --primary: var(--rap-light-teal);
+  --primary-foreground: var(--rap-midnight);
+  --primary-hover: #2dd4bf;
+
+  --secondary: #1e293b;
+  --secondary-foreground: #e2e8f0;
+
+  --accent: var(--rap-gold);
+  --accent-foreground: var(--rap-midnight);
+  --accent-hover: #ffd766;
+
+  --muted: #1e293b;
+  /* Lightened for contrast on dark surfaces (AA on --background). */
+  --muted-foreground: #94a3b8;
+
+  --destructive: #f87171;
+  --destructive-foreground: var(--rap-midnight);
+
+  --success: #34d399;
+  --success-foreground: var(--rap-midnight);
+
+  --warning: var(--rap-gold);
+  --warning-foreground: var(--rap-midnight);
+
+  --info: #60a5fa;
+  --info-foreground: var(--rap-midnight);
+
+  --border: #24304a;
+  --input: #24304a;
+  --ring: var(--rap-light-teal);
+
+  /* Dark rows lift with luminance rather than a tint — a coloured wash on a
+     dark surface reads as a selection, not a hover. */
+  --row-hover: rgba(255, 255, 255, 0.032);
+
+  --sidebar: #070b14;
+  --sidebar-foreground: #94a3b8;
+  --sidebar-active: var(--rap-light-teal);
+  --sidebar-active-foreground: var(--rap-midnight);
+  --sidebar-border: #1a2337;
+  --sidebar-accent: #151a27;
+
+  --chart-1: var(--rap-light-teal);
+  --chart-2: var(--rap-gold);
+  --chart-3: #34d399;
+  --chart-4: #60a5fa;
+  --chart-5: #94a3b8;
+  --chart-6: #f87171;
+
+  /* Dark glass leans on luminance, not white overlay. */
+  --glass-bg: rgba(26, 31, 46, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-card-bg: rgba(26, 31, 46, 0.62);
+  --glass-card-border: rgba(255, 255, 255, 0.07);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.32);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.36);
+  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.42);
+}
+
+/* ---------------------------------------------------------------------------
+   4. Tailwind theme bridge — exposes tokens as utilities (bg-primary, etc.)
+   --------------------------------------------------------------------------- */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-sunken: var(--surface-sunken);
+
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-hover: var(--accent-hover);
+
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-active-foreground: var(--sidebar-active-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent: var(--sidebar-accent);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+
+  /* Status colours as first-class utilities: bg-status-shortlisted, etc. */
+  --color-status-new: var(--rap-status-new);
+  --color-status-progress: var(--rap-status-progress);
+  --color-status-shortlisted: var(--rap-status-shortlisted);
+  --color-status-rejected: var(--rap-status-rejected);
+
+  /* Raw brand ramp, for brand surfaces (logo lockups, marketing panels). */
+  --color-brand-midnight: var(--rap-midnight);
+  --color-brand-royal: var(--rap-royal);
+  --color-brand-teal: var(--rap-teal);
+  --color-brand-emerald: var(--rap-emerald);
+  --color-brand-gold: var(--rap-gold);
+  --color-brand-ivory: var(--rap-ivory);
+  --color-brand-charcoal: var(--rap-charcoal);
+  --color-brand-slate: var(--rap-slate);
+  --color-brand-steel: var(--rap-steel);
+  --color-brand-light-teal: var(--rap-light-teal);
+  --color-brand-amber: var(--rap-amber);
+  --color-brand-coral: var(--rap-coral);
+
+  /* Typography — Poppins for headings, Inter for body (brand sheet §03) */
+  --font-heading: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-pill: var(--radius-pill);
+
+  /* Motion tokens as Tailwind utilities: ease-out, duration-base, etc. */
+  --ease-out: var(--ease-out);
+  --ease-in-out: var(--ease-in-out);
+  --ease-drawer: var(--ease-drawer);
+}
+
+/* ---------------------------------------------------------------------------
+   5. Base layer
+   --------------------------------------------------------------------------- */
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    /* Flat, solid page. Washes and noise textures read as template polish. */
+    background-color: var(--background);
+    color: var(--foreground);
+    /* Reference the next/font variables directly. Tailwind's `@theme inline`
+       tokens are inlined into utilities and are not reliably readable as
+       custom properties from plain CSS, so `var(--font-sans)` would resolve to
+       nothing here and silently fall back to the system stack. */
+    font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+    /* Brand sheet specifies 14px body on desktop. We start at 16px (the
+       accessibility floor, and prevents iOS input zoom) and step down to the
+       brand's 14px only at the md breakpoint where density matters. */
+    font-size: 1rem;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  @media (min-width: 768px) {
+    body {
+      font-size: 0.875rem;
+    }
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+    color: var(--foreground);
+    text-wrap: balance;
+  }
+
+  /* Brand type scale (§03).
+
+     Tracking is size-specific, never one value for every size: letters read
+     too far apart as type grows, and too tight as it shrinks. So the ramp runs
+     negative at display sizes, through zero at body, to slightly positive at
+     caption. Leading moves inversely — tight on headings, open on body.
+
+     Weight carries hierarchy alongside size, because weight adds presence
+     without consuming more space — which is what a dense recruiter screen
+     needs. */
+  h1 {
+    font-size: 2.25rem;
+    font-weight: 700;
+    letter-spacing: -0.021em;
+    line-height: 1.12;
+  }
+  h2 {
+    font-size: 1.625rem;
+    font-weight: 650;
+    letter-spacing: -0.014em;
+    line-height: 1.22;
+  }
+  h3 {
+    font-size: 1.25rem;
+    font-weight: 600;
+    letter-spacing: -0.008em;
+    line-height: 1.32;
+  }
+  h4,
+  h5,
+  h6 {
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: -0.003em;
+    line-height: 1.4;
+  }
+
+  /* Visible focus on every interactive element — never remove without replacing. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--primary) 25%, transparent);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   6. Utilities
+   --------------------------------------------------------------------------- */
+@layer utilities {
+  /* -------------------------------------------------------------------------
+     Semantic type. Named for the role the text plays, so a KPI reads
+     `type-metric` rather than a pile of size/weight/tracking utilities
+     re-derived at each call site. Tracking follows the size-specific ramp set
+     on the headings above.
+     ------------------------------------------------------------------------- */
+  .type-display {
+    font-family: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+    font-size: clamp(2.25rem, 1.6rem + 2vw, 3rem);
+    font-weight: 700;
+    letter-spacing: -0.024em;
+    line-height: 1.08;
+  }
+  .type-heading {
+    font-family: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+    font-size: 1.625rem;
+    font-weight: 650;
+    letter-spacing: -0.014em;
+    line-height: 1.22;
+  }
+  .type-title {
+    font-family: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: -0.003em;
+    line-height: 1.4;
+  }
+  .type-body {
+    font-size: 0.875rem;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.6;
+  }
+  .type-body-sm {
+    font-size: 0.8125rem;
+    font-weight: 400;
+    letter-spacing: 0.002em;
+    line-height: 1.55;
+  }
+  .type-caption {
+    font-size: 0.75rem;
+    font-weight: 400;
+    letter-spacing: 0.006em;
+    line-height: 1.45;
+    color: var(--muted-foreground);
+  }
+  /* Sentence case, not uppercase. Uppercase costs legibility and shouts; on a
+     screen with forty labels, forty shouts is silence. */
+  .type-label {
+    font-size: 0.75rem;
+    font-weight: 550;
+    letter-spacing: 0.004em;
+    line-height: 1.4;
+    color: var(--muted-foreground);
+  }
+  /* Tabular figures so a changing number never reflows its neighbours. */
+  .type-metric {
+    font-family: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+    font-size: 1.875rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* -------------------------------------------------------------------------
+     Press feedback. The single most-repeated interaction in the product, so it
+     is defined once here and composed in, never re-typed per component.
+
+     `:active` is a real press on touch as well as mouse, so it needs no
+     pointer gating — unlike :hover below. scale() takes children with it,
+     which is what makes the label and icon feel physically pressed rather
+     than repainted.
+     These utilities deliberately carry NO `transition` shorthand. An earlier
+     version set `transition: transform …` here, which — because utilities land
+     after the component's own classes — replaced the whole transition list on
+     every button: the fill and shadow stopped easing and snapped instead. A
+     press utility owns the pressed state, not the element's timing. Each
+     component declares its own transition and simply includes `transform`.
+     ------------------------------------------------------------------------- */
+  .press:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: scale(var(--press-scale));
+  }
+  /* For rows and wide surfaces, where a uniform scale would look like the
+     whole table flexed. Subtler, because the target is bigger. */
+  .press-subtle:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: scale(0.995);
+  }
+  /* Opts a control out of the shared press, for elements with no box to
+     compress — a bare text link shrinking reads as a glitch, not a button. */
+  .press-none:active {
+    transform: none;
+  }
+
+  .bg-gradient-teal {
+    background-image: var(--rap-gradient-teal);
+  }
+  .bg-gradient-gold {
+    background-image: var(--rap-gradient-gold);
+  }
+
+  /* The "RAP" logo wordmark treatment: solid + gold-gradient terminal letter. */
+  .text-gradient-gold {
+    background-image: var(--rap-gradient-gold);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* -------------------------------------------------------------------------
+     Glass — deliberately only two utilities.
+     `.glass-bar` is for the top navigation. `.glass-card` is for dashboard KPI
+     tiles ONLY. Tables, inputs, sidebars and list surfaces stay solid: dense
+     recruiter work needs opaque backgrounds to stay readable for eight hours.
+     ------------------------------------------------------------------------- */
+  /* Kept as names for existing markup, but solid: frosted glass is a stock
+     "AI product" look and costs contrast on dense recruiter screens. */
+  .glass-bar {
+    background-color: var(--background);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .glass-card {
+    background-color: var(--card);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-xs);
+  }
+
+  /* Lift on hover — transform + shadow only, never layout.
+
+     Gated behind a real hover-capable pointer. A touch tap fires :hover and
+     then *leaves it stuck* until the user taps elsewhere, so an ungated lift
+     leaves a card floating and shadowed with no way to put it back down. The
+     colour/shadow transition stays outside the gate: it is not motion, it
+     resets cleanly, and it keeps the surface feeling responsive on touch. */
+  .lift {
+    transition:
+      transform var(--duration-base) var(--ease-out),
+      box-shadow var(--duration-base) var(--ease-out),
+      border-color var(--duration-base) var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .lift:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-lg);
+    }
+  }
+
+  /* Sidebar item nudge (§4) — same gate, same reason. */
+  .nudge {
+    transition:
+      transform var(--duration-fast) var(--ease-out),
+      background-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .nudge:hover {
+      transform: translateX(3px);
+    }
+  }
+
+  /* Active navigation: flat brand teal, no glow. */
+  .nav-active {
+    background-color: #0b7a7a; /* 5.2:1 with white text */
+  }
+
+  /* Sidebar surface: solid brand royal. */
+  .sidebar-surface {
+    background-color: #0f172a;
+  }
+  .dark .sidebar-surface {
+    background-color: #070b14;
+  }
+
+  /* AI output is presented like any other data: no special glowing frame. */
+  .ai-glow {
+    border: 1px solid var(--border);
+    background-color: var(--card);
+  }
+
+  @keyframes ai-pulse {
+    0%,
+    100% {
+      opacity: 0.55;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+  .ai-pulse {
+    animation: none;
+  }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   7. Motion — honour the user's reduced-motion preference globally.
+   --------------------------------------------------------------------------- */
+
+/* ---------------------------------------------------------------------------
+   9. Login choreography (§14)
+      One motion focus at a time; everything transforms, nothing teleports.
+      All of it is disabled wholesale by the prefers-reduced-motion block below.
+   --------------------------------------------------------------------------- */
+@layer components {
+  /* Entry — the card rises, its contents follow in sequence. Each element
+     declares its own delay via --enter-delay so the stagger stays declarative. */
+  @keyframes enter-rise {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 18px, 0) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+  @keyframes enter-fade {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 8px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  /* Login is a productivity screen a recruiter passes through daily, not a
+     landing page. The entrance was 620ms per element on a stagger that ran to
+     540ms — over a second before the form settled. Shortened so the whole
+     choreography lands inside ~500ms and the password field is reachable
+     immediately.
+
+     No `will-change` here: the browser already promotes an element for the
+     duration of a transform/opacity animation, and declaring it in CSS pins a
+     compositor layer for the lifetime of the element instead — a permanent
+     cost for a one-shot entrance. */
+  .enter-rise,
+  .enter-fade {
+    opacity: 0;
+    animation-duration: 420ms;
+    animation-timing-function: var(--ease-out);
+    animation-fill-mode: both;
+    animation-delay: var(--enter-delay, 0ms);
+  }
+  .enter-rise {
+    animation-name: enter-rise;
+  }
+  .enter-fade {
+    animation-name: enter-fade;
+    animation-duration: 300ms;
+  }
+
+  /* Floating label.
+
+     Hand-written rather than Tailwind utilities: the arbitrary-value transform
+     classes (-translate-y-[1.4rem], scale-[0.78]) were not being emitted, so the
+     label never moved while the non-transform utilities on the same element
+     applied fine. Real selectors remove the JIT dependency entirely.
+
+     Transform-only, so it stays on the compositor. */
+  .ff-label {
+    transform: translate3d(0, -1.4rem, 0) scale(0.78);
+    transition:
+      transform var(--duration-base) var(--ease-out),
+      color var(--duration-base) var(--ease-out);
+  }
+  /* Empty and unfocused: sit centred in the field. */
+  .ff-input:placeholder-shown:not(:focus) ~ .ff-label {
+    transform: translate3d(0, -50%, 0) scale(1);
+  }
+  .ff-field {
+    transition:
+      transform var(--duration-base) var(--ease-out),
+      box-shadow var(--duration-base) var(--ease-out),
+      border-color var(--duration-base) var(--ease-out);
+  }
+  .ff-field:focus-within {
+    transform: translate3d(0, -2px, 0);
+  }
+
+  /* Spinner — accelerates in rather than starting at full speed. */
+  @keyframes spin-smooth {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .spin-smooth {
+    animation: spin-smooth 720ms linear infinite;
+  }
+
+  /* Checkmark draws itself; the stroke length is set inline by the component. */
+  @keyframes draw-check {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  .draw-check {
+    stroke-dasharray: 24;
+    stroke-dashoffset: 24;
+    animation: draw-check 340ms var(--ease-out) 60ms forwards;
+  }
+
+  /* Success hand-off — the card grows into the next surface instead of
+     being replaced, preserving spatial continuity. */
+  @keyframes card-handoff {
+    to {
+      opacity: 0;
+      transform: translate3d(0, -8px, 0) scale(1.04);
+    }
+  }
+  .card-handoff {
+    animation: card-handoff 460ms var(--ease-out) 220ms forwards;
+  }
+
+  /* Authenticating — the card settles back a touch so the button leads. */
+  .card-authenticating {
+    transform: scale(0.98);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   8. Table interaction (§6) — tables stay solid; only the row responds.
+   --------------------------------------------------------------------------- */
+@layer components {
+  tbody tr {
+    transition: background-color var(--duration-fast) var(--ease-out);
+    box-shadow: inset 3px 0 0 0 transparent;
+  }
+  /* Row hover is a pointer affordance — it tells you which row the cursor will
+     act on. Touch has no cursor, and an ungated :hover leaves the last-tapped
+     row highlighted as if it were selected, which collides with the real
+     selected state below. */
+  @media (hover: hover) and (pointer: fine) {
+    tbody tr:hover {
+      background-color: var(--row-hover);
+    }
+  }
+  /* Selection is signalled by a left rule, not by repainting the whole row —
+     keeps the cell content legible while still reading as "selected". */
+  tbody tr[data-state="selected"] {
+    box-shadow: inset 3px 0 0 0 var(--primary);
+    background-color: color-mix(in oklab, var(--primary) 5%, transparent);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   10. Accessibility preferences.
+
+   Reduced motion means *less movement*, not less information. The previous
+   implementation set every duration to 0.01ms !important, which also deleted
+   the opacity and colour transitions that carry meaning — a row's selected
+   state, a button's hover, a field's focus ring all snapped, and the interface
+   read as broken rather than calm.
+
+   So: strip transforms and vestibular movement, keep opacity and colour.
+   --------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  /* Movement goes. Entrances become a plain cross-fade in place. */
+  .enter-rise,
+  .enter-fade {
+    animation-name: enter-fade-reduced;
+    animation-duration: 200ms;
+    animation-delay: 0ms;
+  }
+
+  @keyframes enter-fade-reduced {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  /* Hover/press displacement: removed, but the colour and shadow response
+     stays, so every control still visibly answers the user. */
+  .lift:hover,
+  .nudge:hover,
+  .press:active,
+  .press-subtle:active,
+  .ff-field:focus-within {
+    transform: none;
+  }
+
+  .card-authenticating {
+    transform: none;
+  }
+
+  /* The floating label still moves — it has nowhere else to go, and the motion
+     is small, local, and non-vestibular — but it stops being animated. */
+  .ff-label,
+  .ff-field {
+    transition-property: color, box-shadow, border-color;
+  }
+
+  /* Ambient loops are the classic reduced-motion trigger. The AI surface holds
+     a steady mid-opacity instead of breathing. */
+  .ai-pulse {
+    animation: none;
+    opacity: 0.85;
+  }
+
+  /* The success hand-off's scale/translate becomes a fade. */
+  @keyframes card-handoff {
+    to {
+      opacity: 0;
+      transform: none;
+    }
+  }
+
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* Translucency is a preference, not a given. When it is turned down, the
+   frosted surfaces become solid — blur is the expensive, disorienting part. */
+@media (prefers-reduced-transparency: reduce) {
+  .glass-bar,
+  .glass-card {
+    background-color: var(--card);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: var(--border);
+  }
+}
+
+/* High contrast: solid surfaces with a defined edge, and a heavier focus ring. */
+@media (prefers-contrast: more) {
+  .glass-bar,
+  .glass-card {
+    background-color: var(--card);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border: 1px solid var(--foreground);
+  }
+
+  :focus-visible {
+    outline-width: 3px;
+  }
+}

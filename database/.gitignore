@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# Real environment file (never commit secrets) — keep .env.example only
+.env
+.env.local
+.env.*.local
+
+# Prisma generated client (regenerated via `npm run db:generate`)
+node_modules/.prisma/
+prisma/generated/
+
+# Logs / OS cruft
+*.log
+.DS_Store
+Thumbs.db

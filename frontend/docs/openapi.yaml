@@ -1,0 +1,663 @@
+openapi: 3.1.0
+
+# ---------------------------------------------------------------------------
+# RAP — Recruitment Automation Platform
+# API contract expected by the frontend.
+#
+# Derived from the Zod schemas in lib/api/contracts/, which the frontend
+# validates every response against at runtime. A response that does not match
+# this document fails at the client boundary with a parse error.
+#
+# Source of truth: lib/api/contracts/ + lib/api/services/
+# Prose companion: docs/08-api-contracts.md
+# ---------------------------------------------------------------------------
+
+info:
+  title: RAP Backend API
+  version: 1.0.0
+  description: |
+    Endpoints consumed by the RAP frontend (Recruiter Portal, v1).
+
+    **Conventions**
+    - All timestamps are ISO 8601 UTC (`2026-07-27T10:30:00.000Z`).
+    - Nullable fields must be present and `null`, never omitted.
+    - Unknown extra fields are ignored by the client, so additive changes are safe.
+    - Returning `501` from an unimplemented route is supported: the frontend
+      renders an "Awaiting backend" state rather than an error.
+
+servers:
+  - url: https://api.rap.internal
+    description: Production
+  - url: http://localhost:4000
+    description: Local development
+
+tags:
+  - name: Authentication
+  - name: Analytics
+  - name: Requirements
+  - name: Candidates
+  - name: Pipeline
+  - name: Submissions
+  - name: Interviews
+
+security:
+  - bearerAuth: []
+
+# ---------------------------------------------------------------------------
+
+paths:
+  /auth/login:
+    post:
+      tags: [Authentication]
+      summary: Authenticate with email and password
+      security: []
+      description: |
+        On success **must** also set the refresh cookie:
+
+        `Set-Cookie: rap_refresh_token=<token>; HttpOnly; Secure; SameSite=Lax; Path=/`
+
+        The cookie name is checked by the frontend's edge middleware and must match exactly.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+                rememberMe: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Authenticated
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+              description: rap_refresh_token=…; HttpOnly; Secure; SameSite=Lax; Path=/
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LoginResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /auth/refresh:
+    post:
+      tags: [Authentication]
+      summary: Exchange the refresh cookie for a new access token
+      security: []
+      description: |
+        Reads the httpOnly refresh cookie; takes no request body.
+        Refresh-token rotation is safe — the client serialises concurrent refreshes
+        through a single-flight guard. Issue any rotated token via `Set-Cookie`.
+      responses:
+        "200":
+          description: New access token issued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthTokens" }
+        "401":
+          description: Refresh cookie missing, expired, or revoked
+
+  /auth/me:
+    get:
+      tags: [Authentication]
+      summary: Current authenticated user
+      responses:
+        "200":
+          description: The signed-in user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthUser" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      summary: Revoke the refresh token and clear the cookie
+      responses:
+        "204": { description: Signed out }
+
+  /auth/forgot-password:
+    post:
+      tags: [Authentication]
+      summary: Request a password-reset link
+      security: []
+      description: Must return 204 regardless of whether the account exists.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        "204": { description: Accepted (always, to avoid account enumeration) }
+
+  /auth/reset-password:
+    post:
+      tags: [Authentication]
+      summary: Set a new password using a reset token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token: { type: string }
+                password:
+                  type: string
+                  minLength: 12
+                  description: Client enforces ≥12 chars with upper, lower, digit, symbol.
+      responses:
+        "204": { description: Password updated }
+        "400": { $ref: "#/components/responses/ValidationError" }
+
+  /analytics/recruiter/dashboard:
+    get:
+      tags: [Analytics]
+      summary: Recruiter dashboard summary
+      description: Powers both the Dashboard and Reports screens.
+      parameters:
+        - { name: from, in: query, schema: { type: string }, description: Start of range or a preset such as `30d` }
+        - { name: to, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DashboardSummary" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+
+  /requirements:
+    get:
+      tags: [Requirements]
+      summary: List requirements
+      description: |
+        Currently returns a **bare array**. The paginated envelope
+        (`PaginatedRequirements`) is the intended future shape — coordinate with the
+        frontend team before switching, as it is not backward compatible.
+      parameters:
+        - { name: search, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/RequirementStatus" } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: Requirements
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Requirement" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+
+  /requirements/{id}:
+    get:
+      tags: [Requirements]
+      summary: Get a requirement
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Requirement
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Requirement" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /candidates:
+    get:
+      tags: [Candidates]
+      summary: List candidates
+      parameters:
+        - { name: search, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/CandidateStatus" } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: Candidates
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Candidate" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+
+  /candidates/{id}:
+    get:
+      tags: [Candidates]
+      summary: Get a candidate
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Candidate
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Candidate" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /pipeline:
+    get:
+      tags: [Pipeline]
+      summary: Pipeline cards
+      description: Returned flat; the board groups by `stage` client-side.
+      parameters:
+        - { name: requirementId, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Pipeline cards
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PipelineCard" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+
+  /submissions:
+    get:
+      tags: [Submissions]
+      summary: List submissions
+      parameters:
+        - { name: search, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/SubmissionStatus" } }
+      responses:
+        "200":
+          description: Submissions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Submission" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+
+  /interviews:
+    get:
+      tags: [Interviews]
+      summary: List interviews
+      description: |
+        `status` currently carries the UI **time scope** (`upcoming` / `today` / `past`),
+        while the response `status` field is interview state. Splitting these into
+        `scope` and `status` is an open question — see docs/10-backend-integration.md §7.3.
+      parameters:
+        - { name: search, in: query, schema: { type: string } }
+        - name: status
+          in: query
+          schema: { type: string, enum: [upcoming, today, past] }
+      responses:
+        "200":
+          description: Interviews
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Interview" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+
+# ---------------------------------------------------------------------------
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Short-lived access token held in memory by the client.
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid access token. Triggers one refresh-and-replay.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiError" }
+    Forbidden:
+      description: Authenticated but not permitted.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiError" }
+    NotFound:
+      description: Resource not found.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiError" }
+    ValidationError:
+      description: Field-level validation failure; `errors[]` is bound to form fields.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiError" }
+    RateLimited:
+      description: Too many requests.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiError" }
+    NotImplemented:
+      description: |
+        Route not built yet. Fully supported — the frontend renders its
+        "Awaiting backend" state and does not retry.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiError" }
+
+  schemas:
+    ApiError:
+      type: object
+      required: [message]
+      properties:
+        message:
+          oneOf:
+            - { type: string }
+            - { type: array, items: { type: string } }
+          description: NestJS ValidationPipe's string[] form is also accepted.
+        code: { type: string, example: REQUIREMENT_ALREADY_CLOSED }
+        statusCode: { type: integer }
+        traceId:
+          type: string
+          description: Surfaced in the UI for support correlation. Please always send it.
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              property: { type: string, description: Accepted as an alias for `field`. }
+              message: { type: string }
+
+    Role:
+      type: string
+      enum: [RECRUITER, EMPLOYER, CANDIDATE, SUPPORT, ADMIN, SUPER_ADMIN]
+
+    AuthUser:
+      type: object
+      required: [id, email, firstName, lastName, roles]
+      properties:
+        id: { type: string }
+        email: { type: string, format: email }
+        firstName: { type: string }
+        lastName: { type: string }
+        avatarUrl: { type: [string, "null"], format: uri }
+        roles:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/Role" }
+        permissions:
+          type: array
+          items: { type: string }
+          description: |
+            Optional per-user override. Omit to use the frontend's role→permission map.
+            If present and non-empty it **replaces** role defaults entirely.
+        organizationId: { type: [string, "null"] }
+        jobTitle: { type: [string, "null"] }
+        mfaEnabled: { type: boolean, default: false }
+
+    AuthTokens:
+      type: object
+      required: [accessToken, expiresIn]
+      properties:
+        accessToken: { type: string }
+        expiresIn: { type: integer, description: Access-token lifetime in SECONDS., example: 900 }
+        tokenType: { type: string, enum: [Bearer], default: Bearer }
+
+    LoginResponse:
+      type: object
+      required: [user, tokens]
+      properties:
+        user: { $ref: "#/components/schemas/AuthUser" }
+        tokens: { $ref: "#/components/schemas/AuthTokens" }
+        mfaRequired: { type: boolean, default: false }
+        mfaChallengeId: { type: [string, "null"] }
+
+    DashboardSummary:
+      type: object
+      required: [metrics, funnel, pipeline, recentActivity]
+      properties:
+        metrics:
+          type: array
+          items:
+            type: object
+            required: [key, label, value, changePercent]
+            properties:
+              key: { type: string }
+              label: { type: string }
+              value: { type: number }
+              changePercent: { type: [number, "null"], description: Percent change vs previous period. }
+              format:
+                type: string
+                enum: [number, percent, duration_days, currency]
+                default: number
+        funnel:
+          type: array
+          items:
+            type: object
+            required: [stage, count]
+            properties:
+              stage:
+                type: string
+                enum: [SOURCED, SCREENED, SUBMITTED, INTERVIEWED, OFFERED, PLACED]
+              count: { type: integer, minimum: 0 }
+        pipeline:
+          type: array
+          items:
+            type: object
+            required: [status, count]
+            properties:
+              status: { $ref: "#/components/schemas/CandidateStatus" }
+              count: { type: integer, minimum: 0 }
+        recentActivity:
+          type: array
+          items:
+            type: object
+            required: [id, type, message, occurredAt, actor, agent]
+            properties:
+              id: { type: string }
+              type:
+                type: string
+                enum:
+                  [
+                    REQUIREMENT_CREATED,
+                    CANDIDATE_SOURCED,
+                    RESUME_PARSED,
+                    MATCH_COMPLETED,
+                    INTERVIEW_SCHEDULED,
+                    OFFER_RELEASED,
+                  ]
+              message: { type: string }
+              occurredAt: { type: string, format: date-time }
+              actor: { type: [string, "null"], description: A person. }
+              agent: { type: [string, "null"], description: An AI agent. Normally exactly one of actor/agent is set. }
+
+    RequirementStatus:
+      type: string
+      enum: [DRAFT, OPEN, SOURCING, INTERVIEWING, ON_HOLD, CLOSED, FILLED]
+
+    Requirement:
+      type: object
+      required:
+        [id, reference, title, clientName, location, remote, employmentType, status,
+         priority, openings, submittedCount, skills, createdAt]
+      properties:
+        id: { type: string }
+        reference: { type: string, example: RAP-1042 }
+        title: { type: string }
+        clientName: { type: string }
+        location: { type: string }
+        remote: { type: boolean }
+        employmentType:
+          type: string
+          enum: [W2, C2C, TEMP_1099, FULL_TIME, CONTRACT]
+        status: { $ref: "#/components/schemas/RequirementStatus" }
+        priority: { type: string, enum: [LOW, MEDIUM, HIGH, CRITICAL] }
+        openings: { type: integer, minimum: 1 }
+        submittedCount: { type: integer, minimum: 0 }
+        minExperienceYears: { type: [number, "null"], minimum: 0 }
+        skills: { type: array, items: { type: string } }
+        rateMin: { type: [number, "null"] }
+        rateMax: { type: [number, "null"] }
+        currency: { type: string, default: USD }
+        createdAt: { type: string, format: date-time }
+        targetCloseDate: { type: [string, "null"], format: date-time }
+        ownerName: { type: [string, "null"] }
+
+    CandidateStatus:
+      type: string
+      enum: [NEW, IN_PROGRESS, SHORTLISTED, REJECTED]
+
+    Candidate:
+      type: object
+      required: [id, firstName, lastName, email, status, skills, updatedAt]
+      properties:
+        id: { type: string }
+        firstName: { type: string }
+        lastName: { type: string }
+        email: { type: string, format: email }
+        phone: { type: [string, "null"] }
+        headline: { type: [string, "null"] }
+        location: { type: [string, "null"] }
+        avatarUrl: { type: [string, "null"], format: uri }
+        status: { $ref: "#/components/schemas/CandidateStatus" }
+        matchScore:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 100
+          description: AI match confidence. Must be 0–100 or null; out-of-range values fail validation.
+        experienceYears: { type: [number, "null"], minimum: 0 }
+        skills: { type: array, items: { type: string } }
+        workAuthorization:
+          type: [string, "null"]
+          enum: [CITIZEN, PERMANENT_RESIDENT, H1B, H4_EAD, OPT, CPT, TN, OTHER, null]
+        noticePeriodDays: { type: [integer, "null"], minimum: 0 }
+        source:
+          oneOf:
+            - $ref: "#/components/schemas/CandidateSource"
+            - type: "null"
+          description: Primary source (the first provenance entry).
+        sourceUrl:
+          type: [string, "null"]
+          format: uri
+          description: |
+            Exact page the candidate was found on (HN comment, GitHub profile); null for files.
+            Optional for backward compatibility. Non-http(s) values are dropped by the frontend.
+        sourcedAt:
+          type: [string, "null"]
+          format: date-time
+          description: When RAP retrieved the candidate. Optional for backward compatibility.
+        provenance:
+          type: array
+          default: []
+          description: One entry per contributing source after cross-source dedupe; [] when none.
+          items: { $ref: "#/components/schemas/ProvenanceEntry" }
+        updatedAt: { type: string, format: date-time }
+
+    CandidateSource:
+      type: string
+      description: |
+        Known identifiers are listed; the frontend also accepts any other string so a new
+        source cannot fail the whole list parse. Manual Monster / Dice downloads use
+        MONSTER / DICE.
+      anyOf:
+        - enum:
+            [LINKEDIN, DICE, MONSTER, INTERNAL, REFERRAL, DIRECT, HACKER_NEWS, GITHUB, EMAIL_INBOX]
+        - {}
+
+    ProvenanceMethod:
+      type: string
+      description: How RAP obtained the record. Unknown values are tolerated by the frontend.
+      anyOf:
+        - enum: [PUBLIC_PAGE, OFFICIAL_API, EMAIL_ATTACHMENT, MANUAL_UPLOAD, INTERNAL_DB]
+        - {}
+
+    ProvenanceEntry:
+      type: object
+      required: [source, sourceCandidateId, sourceUrl, retrievedAt, method, evidence]
+      properties:
+        source: { $ref: "#/components/schemas/CandidateSource" }
+        sourceCandidateId:
+          type: string
+          description: Id on that platform (HN comment id, GitHub login, file sha256[:16]).
+        sourceUrl:
+          type: [string, "null"]
+          format: uri
+          description: Exact page where found; null for files.
+        retrievedAt: { type: string, format: date-time }
+        method: { $ref: "#/components/schemas/ProvenanceMethod" }
+        evidence:
+          type: string
+          description: Short human-readable note, e.g. the HN thread and comment author.
+
+    PipelineCard:
+      type: object
+      required: [id, candidateId, candidateName, requirementTitle, stage, updatedAt]
+      properties:
+        id: { type: string }
+        candidateId: { type: string }
+        candidateName: { type: string }
+        requirementTitle: { type: string }
+        stage:
+          type: string
+          enum: [SOURCED, SCREENING, SUBMITTED, INTERVIEW, OFFER, PLACED]
+          description: |
+            Note: differs from the analytics funnel enum (SCREENED / INTERVIEWED).
+            See docs/10-backend-integration.md §7.2.
+        matchScore: { type: [number, "null"], minimum: 0, maximum: 100 }
+        updatedAt: { type: string, format: date-time }
+
+    SubmissionStatus:
+      type: string
+      enum: [SUBMITTED, CLIENT_REVIEW, INTERVIEW, REJECTED, OFFERED, PLACED]
+
+    Submission:
+      type: object
+      required: [id, candidateName, requirementTitle, clientName, status, submittedAt]
+      properties:
+        id: { type: string }
+        candidateName: { type: string }
+        requirementTitle: { type: string }
+        clientName: { type: string }
+        status: { $ref: "#/components/schemas/SubmissionStatus" }
+        submittedRate: { type: [number, "null"] }
+        currency: { type: string, default: USD }
+        submittedAt: { type: string, format: date-time }
+        submittedBy: { type: [string, "null"] }
+
+    Interview:
+      type: object
+      required:
+        [id, candidateName, requirementTitle, clientName, round, mode, status,
+         scheduledAt, durationMinutes, interviewers]
+      properties:
+        id: { type: string }
+        candidateName: { type: string }
+        requirementTitle: { type: string }
+        clientName: { type: string }
+        round: { type: integer, minimum: 1 }
+        mode: { type: string, enum: [PHONE, VIDEO, ONSITE] }
+        status:
+          type: string
+          enum: [SCHEDULED, CONFIRMED, COMPLETED, CANCELLED, NO_SHOW]
+        scheduledAt: { type: string, format: date-time }
+        durationMinutes: { type: integer, minimum: 1 }
+        interviewers: { type: array, items: { type: string } }
+        meetingUrl: { type: [string, "null"], format: uri }
+
+    # ---- Intended future envelope; not in use yet. See §7.1. -----------------
+    PaginatedRequirements:
+      type: object
+      required: [items, total, page, pageSize]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Requirement" }
+        total: { type: integer, minimum: 0 }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1 }

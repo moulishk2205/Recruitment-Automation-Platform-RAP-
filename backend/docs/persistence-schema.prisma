@@ -1,0 +1,427 @@
+// =============================================================================
+// RAP — proposed Prisma schema (DELIVERABLE for the DATABASE team, gap analysis §6)
+//
+// This is NOT wired into the backend runtime. The backend runs on in-memory
+// repository adapters behind stable ports; the DB team adds `prisma-*.repository.ts`
+// adapters implementing the SAME interfaces and swaps the DI binding (MD §6.2).
+// Do NOT change the repository interfaces — only add adapters.
+//
+// To adopt: move to `prisma/schema.prisma`, add `prisma` + `@prisma/client`,
+// `prisma migrate dev`, and port existing seeds into `prisma/seed.ts`.
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---- Identity ---------------------------------------------------------------
+model User {
+  id             String    @id @default(uuid())
+  email          String    @unique
+  passwordHash   String
+  firstName      String
+  lastName       String
+  roles          String[]
+  permissions    String[]  @default([])
+  status         String    @default("ACTIVE")
+  organizationId String?
+  jobTitle       String?
+  avatarUrl      String?
+  phone          String?
+  mfaEnabled     Boolean   @default(false)
+  lastLoginAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+  createdBy      String?
+  updatedBy      String?
+
+  @@index([status])
+  @@index([lastLoginAt])
+}
+
+// ---- Accounts / clients (normalises Requirement.clientName) -----------------
+model Account {
+  id                String    @id @default(uuid())
+  name              String
+  industry          String?
+  status            String    @default("PROSPECT")
+  ownerId           String?
+  contractStartDate DateTime?
+  contractEndDate   DateTime?
+  slaPolicyId       String?
+  requirements      Requirement[]
+  contacts          AccountContact[]
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime?
+
+  @@index([status])
+  @@index([ownerId])
+}
+
+model AccountContact {
+  id        String   @id @default(uuid())
+  accountId String
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  name      String
+  title     String?
+  email     String
+  phone     String?
+  createdAt DateTime @default(now())
+
+  @@index([accountId])
+}
+
+// ---- Requirements -----------------------------------------------------------
+model Requirement {
+  id                  String    @id @default(uuid())
+  reference           String    @unique
+  title               String
+  clientName          String
+  accountId           String?
+  account             Account?  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  endClientName       String?
+  endClientVisible    Boolean   @default(false)
+  location            String
+  remote              Boolean   @default(false)
+  employmentType      String
+  domainStatus        String
+  priority            String
+  openings            Int       @default(1)
+  submittedCount      Int       @default(0)
+  minExperienceYears  Float?
+  skills              String[]
+  rateMin             Float?
+  rateMax             Float?
+  currency            String    @default("USD")
+  description         String?
+  workAuthAllowed     String[]
+  taxTermsAllowed     String[]
+  employerId          String?
+  vendorId            String?
+  ownerId             String?
+  assignedRecruiterId String?
+  targetCloseDate     DateTime?
+  submissions         Submission[]
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  deletedAt           DateTime?
+
+  @@index([accountId])
+  @@index([assignedRecruiterId])
+  @@index([domainStatus])
+  @@index([priority])
+  @@index([createdAt])
+}
+
+// ---- Candidates -------------------------------------------------------------
+model Candidate {
+  id                 String    @id @default(uuid())
+  firstName          String
+  lastName           String
+  email              String    @unique
+  phone              String?
+  headline           String?
+  location           String?
+  timeZone           String?
+  status             String    @default("NEW")
+  matchScore         Int?
+  experienceYears    Float?
+  skills             String[]
+  workAuthorization  String?
+  workAuthExpiry     DateTime?
+  noticePeriodDays   Int?
+  source             String?
+  onProject          Boolean   @default(false)
+  lastProjectEndDate DateTime?
+  relocation         Boolean   @default(false)
+  travelPercent      Int?
+  resumeCleaned      Boolean   @default(false)
+  vendorId           String?
+  ssnLast4           String?   // full SSN must be field-encrypted (S5) — never store clear
+  consentGiven       Boolean   @default(false)
+  references         Json      @default("[]")
+  pipelineEntries    PipelineEntry[]
+  submissions        Submission[]
+  ownerId            String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  deletedAt          DateTime?
+
+  @@index([status])
+  @@index([updatedAt])
+  // GIN(skills) — add via raw migration: CREATE INDEX ON "Candidate" USING GIN (skills);
+}
+
+// ---- Pipeline / submissions / interviews / offers / placements --------------
+model PipelineEntry {
+  id             String   @id @default(uuid())
+  candidateId    String
+  candidate      Candidate @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  requirementId  String
+  stage          String
+  isBackup       Boolean  @default(false)
+  matchScore     Int?
+  recruiterId    String?
+  screeningPassed Boolean?
+  notes          Json     @default("[]")
+  submissions    Submission[]
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([candidateId, requirementId])
+  @@index([requirementId, stage])
+}
+
+model Submission {
+  id              String    @id @default(uuid())
+  reference       String    @unique
+  candidateId     String
+  candidate       Candidate @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  requirementId   String
+  requirement     Requirement @relation(fields: [requirementId], references: [id], onDelete: Restrict)
+  pipelineEntryId String?
+  pipelineEntry   PipelineEntry? @relation(fields: [pipelineEntryId], references: [id])
+  domainStatus    String
+  primary         Boolean   @default(true)
+  taxTerm         String?
+  submittedRate   Float?
+  currency        String    @default("USD")
+  recruiterId     String?
+  rmDecisionById  String?
+  amSubmittedById String?
+  compliance      Json?
+  timeline        Json      @default("[]")
+  interviews      Interview[]
+  offers          Offer[]
+  submittedAt     DateTime  @default(now())
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([requirementId])
+  @@index([candidateId])
+  @@index([domainStatus])
+  @@index([submittedAt])
+}
+
+model Interview {
+  id              String    @id @default(uuid())
+  submissionId    String?
+  submission      Submission? @relation(fields: [submissionId], references: [id])
+  candidateId     String
+  requirementId   String
+  round           Int       @default(1)
+  mode            String
+  status          String
+  scheduledAt     DateTime
+  timeZone        String?
+  durationMinutes Int       @default(45)
+  interviewers    String[]
+  meetingUrl      String?
+  recruiterId     String?
+  feedback        Json?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([scheduledAt])
+  @@index([candidateId])
+  @@index([status])
+}
+
+model Offer {
+  id              String    @id @default(uuid())
+  reference       String    @unique
+  submissionId    String?
+  submission      Submission? @relation(fields: [submissionId], references: [id])
+  candidateId     String
+  requirementId   String
+  status          String
+  billRate        Float?
+  payRate         Float?
+  currency        String    @default("USD")
+  startDate       DateTime?
+  taxTerm         String?
+  placement       Placement?
+  createdById     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model Placement {
+  id             String   @id @default(uuid())
+  offerId        String   @unique
+  offer          Offer    @relation(fields: [offerId], references: [id])
+  candidateId    String
+  requirementId  String
+  status         String
+  startDate      DateTime
+  endDate        DateTime?
+  billRate       Float?
+  currency       String   @default("USD")
+  nextFollowUpAt DateTime?
+  followUps      Json     @default("[]")
+  recruiterId    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+// ---- Documents / notifications / audit --------------------------------------
+model Document {
+  id           String   @id @default(uuid())
+  ownerType    String
+  ownerId      String
+  type         String
+  status       String
+  fileName     String
+  storageKey   String
+  sensitive    Boolean  @default(false)
+  expiresAt    DateTime?
+  uploadedById String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([ownerType, ownerId])
+}
+
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String
+  type      String
+  title     String
+  message   String
+  read      Boolean   @default(false)
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+}
+
+model NotificationPreference {
+  userId String  @id
+  inApp  Boolean @default(true)
+  email  Boolean @default(true)
+  sms    Boolean @default(false)
+}
+
+model AuditLog {
+  id            String   @id @default(uuid())
+  action        String
+  actorId       String?
+  actorRoles    String[]
+  targetType    String?
+  targetId      String?
+  success       Boolean  @default(true)
+  metadata      Json?
+  correlationId String?
+  ip            String?
+  timestamp     DateTime @default(now())
+
+  @@index([timestamp])
+  @@index([actorId])
+  @@index([action])
+  @@index([correlationId])
+}
+
+// ---- Billing / vendors / master data ----------------------------------------
+model Invoice {
+  id             String    @id @default(uuid())
+  number         String    @unique
+  organizationId String
+  subscriptionId String?
+  placementId    String?
+  status         String    @default("DRAFT")
+  currency       String    @default("USD")
+  amount         Float
+  lineItems      Json      @default("[]")
+  issueDate      DateTime
+  dueDate        DateTime
+  paidAt         DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId])
+  @@index([status])
+}
+
+model Subscription {
+  id             String   @id @default(uuid())
+  organizationId String
+  plan           String
+  status         String
+  seats          Int
+  pricePerSeat   Float
+  currency       String   @default("USD")
+  renewsAt       DateTime
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model Vendor {
+  id          String  @id @default(uuid())
+  name        String
+  ncaSigned   Boolean @default(false)
+  createdAt   DateTime @default(now())
+}
+
+model MasterDataItem {
+  id       String @id @default(uuid())
+  category String
+  code     String
+  label    String
+  metadata Json?
+
+  @@unique([category, code])
+}
+
+// ---- Profiles / tickets / kb ------------------------------------------------
+model RecruiterProfile { id String @id ; userId String @unique ; bio String? ; specialties String[] ; createdAt DateTime @default(now()) ; updatedAt DateTime @updatedAt }
+model EmployerProfile  { id String @id ; userId String @unique ; organizationId String ; companyName String ; website String? ; industry String? ; location String? ; about String? ; createdAt DateTime @default(now()) ; updatedAt DateTime @updatedAt }
+model Ticket           { id String @id ; reference String @unique ; subject String ; description String ; status String ; priority String ; requesterId String? ; assigneeId String? ; resolution String? ; comments Json @default("[]") ; createdAt DateTime @default(now()) ; updatedAt DateTime @updatedAt ; @@index([status]) ; @@index([assigneeId]) }
+model KbArticle        { id String @id ; slug String @unique ; title String ; category String ; body String ; tags String[] ; published Boolean @default(false) ; authorId String? ; createdAt DateTime @default(now()) ; updatedAt DateTime @updatedAt }
+
+// ---- Operations / teams (gap analysis §5.3–5.4) -----------------------------
+model SlaPolicy   { id String @id ; name String ; entityType String ; fromStatus String ; toStatus String ; targetHours Int ; warnAtPercent Int ; severity String ; active Boolean @default(true) ; createdAt DateTime @default(now()) ; breaches SlaBreach[] }
+model SlaBreach   { id String @id ; policyId String ; policy SlaPolicy @relation(fields:[policyId], references:[id]) ; entityType String ; entityId String ; ownerId String? ; dueAt DateTime ; breachedAt DateTime? ; status String ; elapsedHours Float ; targetHours Int ; @@index([status, dueAt]) ; @@index([ownerId]) }
+model Escalation  { id String @id ; reason String ; entityType String ; entityId String ; raisedBy String ; raisedAt DateTime @default(now()) ; assignedTo String? ; severity String ; status String @default("OPEN") ; resolvedAt DateTime? ; resolution String? }
+model Team        { id String @id ; name String ; managerId String ; createdAt DateTime @default(now()) ; members TeamMember[] }
+model TeamMember  { teamId String ; userId String ; addedAt DateTime @default(now()) ; team Team @relation(fields:[teamId], references:[id], onDelete: Cascade) ; @@id([teamId, userId]) }
+model RecruiterCapacity { recruiterId String @id ; capacity Int ; updatedAt DateTime @updatedAt }
+
+// ---- AI + exports (gap analysis §5.9–5.10) ----------------------------------
+model AiJob {
+  id             String   @id @default(uuid())
+  agent          String
+  status         String
+  entityType     String?
+  entityId       String?
+  promptVersionId String?
+  attempts       Int      @default(0)
+  maxAttempts    Int      @default(3)
+  inputHash      String
+  output         Json?
+  error          String?
+  tokensIn       Int?
+  tokensOut      Int?
+  costEstimate   Float?
+  queuedAt       DateTime @default(now())
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  latencyMs      Int?
+  correlationId  String
+
+  @@index([status, queuedAt])
+  @@index([agent])
+  @@index([entityType, entityId])
+  @@index([correlationId])
+}
+
+model PromptTemplate { id String @id ; agent String ; name String ; createdAt DateTime @default(now()) ; versions PromptVersion[] }
+model PromptVersion  { id String @id ; templateId String ; version Int ; body String ; createdAt DateTime @default(now()) ; template PromptTemplate @relation(fields:[templateId], references:[id]) }
+model ExportJob      { id String @id ; type String ; format String ; status String ; filters Json? ; output Json? ; downloadUrl String? ; error String? ; expiresAt DateTime? ; createdAt DateTime @default(now()) ; finishedAt DateTime? }

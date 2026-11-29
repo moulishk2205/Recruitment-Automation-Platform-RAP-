@@ -1,0 +1,42 @@
+# ---- Secrets (never commit) ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+service-account*.json
+secrets/
+.claude/
+
+# ---- Dependencies / virtualenvs ----
+node_modules/
+.venv*/
+venv/
+env/
+
+# ---- Build output / caches ----
+.next/
+out/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.vercel
+
+# ---- Logs / OS / editor ----
+*.log
+logs/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+__MACOSX/

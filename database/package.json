@@ -1,0 +1,33 @@
+{
+  "name": "rap-db",
+  "version": "1.0.0",
+  "description": "Portable PostgreSQL + Prisma database package for the RAP (Recruitment Automation Platform). Schema, migrations, and a bootstrap-login-account seed to recreate the RAP database from scratch — independent of the backend/frontend repos.",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=18.18"
+  },
+  "scripts": {
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "prisma db seed",
+    "db:reset": "prisma migrate reset --force",
+    "db:studio": "prisma studio",
+    "db:validate": "prisma validate",
+    "db:format": "prisma format"
+  },
+  "prisma": {
+    "seed": "ts-node --transpile-only prisma/seed.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.22.0"
+  },
+  "devDependencies": {
+    "prisma": "^5.22.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.5.4"
+  }
+}

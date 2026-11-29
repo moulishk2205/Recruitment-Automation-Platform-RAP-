@@ -1,0 +1,45 @@
+# =============================================================================
+# RAP AI Service — runtime dependencies
+# =============================================================================
+# Pinned. Every entry below is imported by application code; nothing is
+# aspirational. Verify with:  python -m scripts.check_deps
+# =============================================================================
+
+# ---- Web framework (AI service layer consumed by the RAP backend) -----------
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+
+# ---- Google Gemini ----------------------------------------------------------
+# The code imports `from google import genai` / `from google.genai import types`,
+# which is the google-genai SDK. The legacy `google-generativeai` package is a
+# DIFFERENT SDK (`import google.generativeai as genai`) and is NOT used anywhere
+# in this repository — it was removed to end the dependency drift.
+google-genai==1.20.0
+
+# ---- Environment / configuration --------------------------------------------
+python-dotenv==1.0.1
+
+# ---- Data validation / contracts --------------------------------------------
+# Bumped for Crawlee 1.x (it needs pydantic-settings >= 2.12).
+pydantic==2.14.1
+pydantic-settings==2.15.0
+
+# ---- Document processing -----------------------------------------------------
+pypdf==5.4.0
+
+# ---- Outbound HTTP (sourcing provider adapters) ------------------------------
+# Pinned to the version google-genai 1.20.0 resolves to. Do not downgrade to
+# 0.27.x — that combination is unsatisfiable (verified: ResolutionImpossible).
+httpx==0.28.1
+
+# ---- Public-source sourcing (Python >= 3.10; this service runs on 3.12) -------
+# Crawlee drives polite crawls (robots.txt honoured, low rate, honest
+# User-Agent, no proxies or fingerprint spoofing). Scrapling parses the HTML.
+crawlee==1.10.4
+scrapling==0.4.15
+
+# ---- Resume files -> text (email inbox + manual Monster/Dice downloads) -------
+markitdown[pdf,docx]==0.1.8
+
+# ---- Optional IMAP pull of resume attachments into the inbox folder ----------
+imap-tools==1.15.1

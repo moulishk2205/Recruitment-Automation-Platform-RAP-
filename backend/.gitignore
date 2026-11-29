@@ -1,0 +1,38 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# build
+dist/
+build/
+*.tsbuildinfo
+
+# test / coverage
+coverage/
+.nyc_output/
+
+# env & secrets
+.env
+.env.local
+.env.*.local
+*.pem
+
+# logs
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# editor / os
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# runtime artifacts
+tmp/
+storage/
+
+# Synced from RAP_DB (single source of truth) — see scripts/sync-prisma-schema.js
+prisma/schema.prisma

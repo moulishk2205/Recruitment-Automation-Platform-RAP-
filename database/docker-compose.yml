@@ -1,0 +1,31 @@
+# RAP database — local PostgreSQL 16 for Prisma.
+#   cp .env.example .env        # first time only
+#   docker compose up -d        # start Postgres
+#   npm run db:deploy           # apply migrations
+#   npm run db:seed             # create bootstrap login accounts (no business data)
+#
+# Credentials & host port come from .env (see .env.example); the defaults below
+# match the DATABASE_URL in .env.example so it works out of the box.
+# Data persists in the named volume `rap_pgdata` (a Docker volume, NOT a file
+# you copy — recreate elsewhere via migrations + seed instead).
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: rap-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-rap}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rap}
+      POSTGRES_DB: ${POSTGRES_DB:-rap}
+    ports:
+      - '${POSTGRES_PORT:-5433}:5432'
+    volumes:
+      - rap_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-rap} -d ${POSTGRES_DB:-rap}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  rap_pgdata:

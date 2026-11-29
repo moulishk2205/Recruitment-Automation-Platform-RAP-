@@ -1,0 +1,17 @@
+# =============================================================================
+# RAP AI Service — development & test dependencies
+# =============================================================================
+# Install with:  pip install -r requirements.txt -r requirements-dev.txt
+#
+# The default test suite MUST run without a live Gemini API key (see §27 of the
+# engineering charter). Live-LLM tests are opt-in via RAP_LIVE_LLM_TESTS=1.
+# =============================================================================
+
+-r requirements.txt
+
+pytest==8.3.4
+pytest-asyncio==0.24.0
+pytest-cov==6.0.0
+
+# ASGI transport for FastAPI endpoint tests (no network, no live server).
+# Version is pinned in requirements.txt; constrained there by google-genai.
