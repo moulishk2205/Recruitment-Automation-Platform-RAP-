@@ -78,6 +78,15 @@ const nextConfig: NextConfig = {
         },
       }),
 
+  /*
+   * Hosted deployment: proxy the API through this origin so the refresh-token
+   * cookie is first-party. RAP_BACKEND_ORIGIN is only set on the hosted build.
+   */
+  async rewrites() {
+    const backend = process.env.RAP_BACKEND_ORIGIN;
+    return backend ? [{ source: "/api/v1/:path*", destination: `${backend}/api/v1/:path*` }] : [];
+  },
+
   async headers() {
     return [
       {

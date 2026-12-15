@@ -1,0 +1,17 @@
+{
+  "framework": null,
+  "buildCommand": "npx prisma generate && npm run build",
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 60,
+      "includeFiles": "{dist,node_modules/.prisma}/**"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api"
+    }
+  ],
+  "outputDirectory": "public"
+}

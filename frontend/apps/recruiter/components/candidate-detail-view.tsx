@@ -40,10 +40,19 @@ import { downloadCsv } from "@/lib/utils/export-csv";
 import {
   candidatesService,
   interviewsService,
+  requirementsService,
   submissionsService,
   recruitmentKeys,
 } from "@/lib/api/services/recruitment.services";
-import type { Candidate, Interview, Submission } from "@/lib/api/contracts/recruitment";
+import type {
+  Candidate,
+  Interview,
+  Requirement,
+  Submission,
+} from "@/lib/api/contracts/recruitment";
+import { FitLedger } from "@/apps/recruiter/components/fit-checks";
+import { assessFit } from "@/lib/utils/fit";
+import { toPublicReqId } from "@/lib/utils/req-id";
 import { contactEmail } from "@/lib/utils/contact";
 import { CandidateEmailsCard } from "@/apps/recruiter/components/candidate-emails-card";
 
@@ -182,13 +191,30 @@ export function CandidateDetailView({ candidateId }: { candidateId: string }) {
    * It scopes the Copilot's candidate pool and gives the interview and message
    * drafts their job context, so the recruiter never pastes an id by hand.
    */
+  /*
+   * The requirement the candidate was sourced against. The candidate record
+   * carries it directly (it was always sent; the contract now keeps it), so the
+   * page can hold this person against that requirement's asks.
+   */
+  const sourcedForId = candidateQuery.data?.requirementId ?? null;
+  const requirementQuery = useQuery({
+    queryKey: recruitmentKeys.requirement(sourcedForId ?? "none"),
+    queryFn: () => requirementsService.getById(sourcedForId!),
+    enabled: sourcedForId !== null,
+  });
+  const requirement: Requirement | null = requirementQuery.data ?? null;
+
   const linkedRequirementId =
-    submissionsQuery.data?.[0]?.requirementId ?? undefined;
+    submissionsQuery.data?.[0]?.requirementId ?? sourcedForId ?? undefined;
 
   return (
     <div className="enter-fade space-y-6">
       <Link
-        href={ROUTES.recruiter.candidates}
+        href={
+          requirement
+            ? `${ROUTES.recruiter.requirementDetail(toPublicReqId(requirement.reference))}?candidate=${candidateId}`
+            : ROUTES.recruiter.candidates
+        }
         className={cn(
           "text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm",
           "transition-colors duration-[var(--duration-fast)] ease-[var(--ease-out)]",
@@ -196,7 +222,13 @@ export function CandidateDetailView({ candidateId }: { candidateId: string }) {
         )}
       >
         <ArrowLeft className="size-4" aria-hidden="true" />
-        All candidates
+        {requirement ? (
+          <>
+            Back to <span className="font-mono">{toPublicReqId(requirement.reference)}</span> shortlist
+          </>
+        ) : (
+          "Talent pool"
+        )}
       </Link>
 
       <AsyncContent
@@ -317,6 +349,67 @@ export function CandidateDetailView({ candidateId }: { candidateId: string }) {
               <div className="grid gap-6 lg:grid-cols-3">
                 {/* Primary column */}
                 <div className="space-y-6 lg:col-span-2">
+                  {requirement ? (
+                    <Card>
+                      <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
+                        <div className="min-w-0">
+                          <CardTitle>Fit for this requirement</CardTitle>
+                          <Link
+                            href={ROUTES.recruiter.requirementDetail(
+                              toPublicReqId(requirement.reference),
+                            )}
+                            className="text-muted-foreground hover:text-primary focus-visible:outline-ring mt-1 inline-flex max-w-full items-center gap-1.5 truncate rounded text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+                          >
+                            <span className="text-primary font-mono text-xs font-semibold">
+                              {toPublicReqId(requirement.reference)}
+                            </span>
+                            <span className="truncate">
+                              {requirement.title} · {requirement.clientName}
+                            </span>
+                          </Link>
+                        </div>
+                        {candidate.matchScore !== null ? (
+                          <div className="shrink-0 text-right">
+                            <p className="type-label">AI match</p>
+                            <p
+                              className={cn(
+                                "type-metric",
+                                matchScoreBand(candidate.matchScore).className,
+                              )}
+                            >
+                              {candidate.matchScore}%
+                            </p>
+                            <p className="type-caption">
+                              {matchScoreBand(candidate.matchScore).label}
+                            </p>
+                          </div>
+                        ) : null}
+                      </CardHeader>
+                      <CardContent className="pt-0">
+                        <FitLedger fit={assessFit(candidate, requirement)} />
+                        {(() => {
+                          const required = new Set(
+                            requirement.skills.map((s) => s.trim().toLowerCase()),
+                          );
+                          const other = candidate.skills.filter(
+                            (s) => !required.has(s.trim().toLowerCase()),
+                          );
+                          return other.length > 0 ? (
+                            <div className="border-border mt-4 border-t pt-3">
+                              <p className="type-label mb-1.5">Other skills on their profile</p>
+                              <ul className="flex flex-wrap gap-1.5">
+                                {other.map((skill) => (
+                                  <li key={skill}>
+                                    <Badge variant="neutral">{skill}</Badge>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          ) : null;
+                        })()}
+                      </CardContent>
+                    </Card>
+                  ) : (
                   <section>
                     <h2 className="type-title text-foreground mb-2">Skills</h2>
                     {candidate.skills.length > 0 ? (
@@ -331,6 +424,7 @@ export function CandidateDetailView({ candidateId }: { candidateId: string }) {
                       <p className="type-caption">No skills recorded for this candidate.</p>
                     )}
                   </section>
+                  )}
 
                   <Card>
                     <CardHeader>
@@ -422,18 +516,31 @@ export function CandidateDetailView({ candidateId }: { candidateId: string }) {
                 <div className="space-y-6">
                   <Card>
                     <CardContent className="space-y-5 p-5">
-                      <MatchQuality score={candidate.matchScore} />
+                      {requirement ? null : <MatchQuality score={candidate.matchScore} />}
 
-                      <dl className="divide-border divide-y border-t pt-1">
-                        <Fact label="Experience">
-                          {candidate.experienceYears !== null
-                            ? `${candidate.experienceYears} years`
-                            : "Not recorded"}
+                      {/* US staffing facts. "Notice period" sat here: an
+                          Indian-market field no US desk screens on. Tax terms
+                          and pay rate would belong here too, but no candidate
+                          record carries them yet, so no empty slot claims to. */}
+                      <dl
+                        className={cn(
+                          "divide-border divide-y",
+                          requirement ? "-my-2.5" : "border-t pt-1",
+                        )}
+                      >
+                        <Fact label="Work authorization">
+                          {candidate.workAuthorization ? (
+                            WORK_AUTH_LABEL[candidate.workAuthorization]
+                          ) : (
+                            <span className="text-muted-foreground">Not found</span>
+                          )}
                         </Fact>
-                        <Fact label="Notice period">
-                          {candidate.noticePeriodDays !== null
-                            ? `${candidate.noticePeriodDays} days`
-                            : "Not recorded"}
+                        <Fact label="Experience">
+                          {candidate.experienceYears !== null ? (
+                            `${candidate.experienceYears} years`
+                          ) : (
+                            <span className="text-muted-foreground">Not found</span>
+                          )}
                         </Fact>
                         <Fact label="Last updated">
                           {formatDistanceToNow(new Date(candidate.updatedAt), { addSuffix: true })}
@@ -450,7 +557,7 @@ export function CandidateDetailView({ candidateId }: { candidateId: string }) {
 
                   <Card>
                     <CardHeader>
-                      <CardTitle>Requirements</CardTitle>
+                      <CardTitle>Client submissions</CardTitle>
                     </CardHeader>
                     <CardContent className="p-0">
                       <AsyncContent
@@ -467,8 +574,8 @@ export function CandidateDetailView({ candidateId }: { candidateId: string }) {
                           <EmptyState
                             dense
                             icon={Briefcase}
-                            title="Not submitted yet"
-                            description="Requirements this candidate is submitted to will appear here."
+                            title="Not submitted to a client yet"
+                            description="Each submission of this candidate to a client will be listed here."
                           />
                         }
                       >

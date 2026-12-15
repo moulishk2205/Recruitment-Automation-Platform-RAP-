@@ -53,7 +53,12 @@ const PRIORITIES = [
  * service exists, but the form is entirely usable without it and never blocks
  * submission on it.
  */
-export function NewRequirementDialog() {
+export function NewRequirementDialog({
+  triggerVariant = "primary",
+}: {
+  /** Pages whose main action is elsewhere show the trigger quieter. */
+  triggerVariant?: "primary" | "outline";
+} = {}) {
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
 
@@ -123,7 +128,7 @@ export function NewRequirementDialog() {
       }}
     >
       <DialogTrigger asChild>
-        <Button size="md">
+        <Button size="md" variant={triggerVariant}>
           <Plus aria-hidden="true" />
           New requirement
         </Button>

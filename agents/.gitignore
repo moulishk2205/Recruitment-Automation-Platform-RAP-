@@ -37,3 +37,6 @@ data/resume_inbox/**
 !data/resume_inbox/README.md
 !data/resume_inbox/*/
 !data/resume_inbox/*/.gitkeep
+
+.vercel
+.env*

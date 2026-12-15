@@ -36,3 +36,5 @@ storage/
 
 # Synced from RAP_DB (single source of truth) — see scripts/sync-prisma-schema.js
 prisma/schema.prisma
+.vercel
+.env*

@@ -40,8 +40,10 @@ export function Topbar({ onOpenMobileNav }: TopbarProps) {
 
       {/* Search — non-functional until the search endpoint exists. */}
       <div className="relative hidden max-w-md flex-1 sm:block">
+        {/* z-10: the input's backdrop-blur paints it as its own layer, which
+            would otherwise sit over this icon and smear it into a blur. */}
         <Search
-          className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2"
+          className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 z-10 size-[18px] -translate-y-1/2"
           aria-hidden="true"
         />
         <input

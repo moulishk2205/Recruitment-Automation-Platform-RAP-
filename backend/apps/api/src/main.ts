@@ -10,7 +10,7 @@ import { buildValidationPipe } from './common/pipes/validation-pipe.factory';
 
 const PAGINATION_HEADERS = 'X-Total-Count, X-Page, X-Page-Size, X-Total-Pages, X-Request-Id';
 
-async function bootstrap(): Promise<void> {
+export async function createApp(): Promise<any> {
   // Buffer logs until the DI-provided RapLogger is available.
   const app = await NestFactory.create(AppModule, { bufferLogs: true, cors: false });
 
@@ -58,6 +58,15 @@ async function bootstrap(): Promise<void> {
     swaggerOptions: { persistAuthorization: true },
   });
 
+  await app.init();
+  return app;
+}
+
+async function bootstrap(): Promise<void> {
+  const app = await createApp();
+  const config = app.get(AppConfigService);
+  const appCfg = config.app;
+  const logger = app.get(RapLogger);
   await app.listen(appCfg.port);
   logger.log(
     `RAP API listening on http://localhost:${appCfg.port}/${appCfg.apiPrefix} ` +
@@ -66,4 +75,4 @@ async function bootstrap(): Promise<void> {
   );
 }
 
-void bootstrap();
+if (require.main === module) void bootstrap();

@@ -53,13 +53,22 @@ export type AuthTokens = z.infer<typeof authTokensSchema>;
 
 export const loginResponseSchema = z.object({
   user: authUserSchema,
-  tokens: authTokensSchema,
+  /** Null while a second factor is still owed: no session exists yet. */
+  tokens: authTokensSchema.nullable(),
   /** Set when the backend requires a second factor before issuing a session. */
   mfaRequired: z.boolean().default(false),
   mfaChallengeId: z.string().nullable().optional(),
 });
 
 export type LoginResponse = z.infer<typeof loginResponseSchema>;
+
+/**
+ * What a password sign-in produced. Either the session is open, or the
+ * account has MFA on and the backend issued a challenge to answer first.
+ */
+export type LoginOutcome =
+  | { readonly kind: "session" }
+  | { readonly kind: "mfa"; readonly challengeId: string; readonly email: string };
 
 export interface AuthSession {
   readonly user: AuthUser;

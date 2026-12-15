@@ -36,6 +36,15 @@ import { toPublicReqId } from "@/lib/utils/req-id";
 
 const name = (p: TalentPoolPerson) => `${p.firstName} ${p.lastName}`.trim() || "Unnamed";
 
+/** Headline, else email, else the GitHub login they were found under. */
+function personLine(p: TalentPoolPerson): string {
+  if (p.headline) return p.headline;
+  if (p.email) return p.email;
+  const login = p.sourceUrl?.match(/github\.com\/([^/?#]+)/i)?.[1];
+  if (login) return `@${login} on GitHub`;
+  return "No public email";
+}
+
 const COLUMNS: readonly DataColumn<TalentPoolPerson>[] = [
   {
     id: "person",
@@ -44,7 +53,7 @@ const COLUMNS: readonly DataColumn<TalentPoolPerson>[] = [
     cell: (p) => (
       <div className="min-w-0">
         <p className="truncate font-medium">{name(p)}</p>
-        <p className="text-muted-foreground truncate text-xs">{p.headline ?? p.email ?? "No public email"}</p>
+        <p className="text-muted-foreground truncate text-xs">{personLine(p)}</p>
       </div>
     ),
   },

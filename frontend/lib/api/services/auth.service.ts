@@ -52,6 +52,12 @@ export const authService = {
     return loginResponseSchema.parse(data);
   },
 
+  /** POST /auth/mfa/verify — answers an MFA challenge; on success the session is issued. */
+  async verifyMfa(payload: { challengeId: string; code: string }): Promise<LoginResponse> {
+    const data = await apiClient.post<unknown>("/auth/mfa/verify", payload, { anonymous: true });
+    return loginResponseSchema.parse(data);
+  },
+
   /** GET /auth/me — rehydrates the session on page load. */
   async me(): Promise<AuthUser> {
     const data = await apiClient.get<unknown>("/auth/me");

@@ -64,6 +64,6 @@ export const config = {
      * Everything except Next internals and static assets:
      *  _next/static, _next/image, favicon, and files with an extension.
      */
-    "/((?!_next/static|_next/image|favicon.ico|.*\\..*).*)",
+    "/((?!api/v1|_next/static|_next/image|favicon.ico|.*\\..*).*)",
   ],
 };

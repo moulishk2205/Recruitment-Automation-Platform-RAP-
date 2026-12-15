@@ -1,11 +1,10 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
 
 import { cn } from "@/lib/utils/cn";
-import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -100,6 +99,26 @@ export interface DataTableProps<TRow> {
     /** Rendered in place of the result count while anything is selected. */
     actions?: (selected: ReadonlySet<string>) => ReactNode;
   };
+  /**
+   * Groups rows under labelled bands while the table is in its default
+   * order. A recruiter reads a shortlist as "the strong ones, then the rest",
+   * so the bands say where one ends. Sorting by a column turns grouping off:
+   * the recruiter has asked for a different order, and bands would fight it.
+   */
+  groups?: {
+    of: (row: TRow) => string;
+    /** Band ids in display order, with their labels. */
+    order: readonly { id: string; label: string }[];
+  };
+  /** Row currently open elsewhere (a side panel); marked and kept in view. */
+  activeRowKey?: string | null;
+  /** Shown beside the result count, e.g. what data is missing for every row. */
+  footnote?: ReactNode;
+  /**
+   * Reports row keys in the order they are drawn (after sorting and banding),
+   * so a side panel can step through the list exactly as the recruiter sees it.
+   */
+  onRowsOrdered?: (keys: readonly string[]) => void;
 }
 
 /**
@@ -121,6 +140,10 @@ export function DataTable<TRow>({
   onRowClick,
   className,
   selection,
+  groups,
+  activeRowKey,
+  footnote,
+  onRowsOrdered,
 }: DataTableProps<TRow>) {
   const [sort, setSort] = useState<{ id: string; direction: SortDirection } | null>(null);
 
@@ -128,7 +151,14 @@ export function DataTable<TRow>({
 
   const rows = useMemo(() => {
     const base = query.data ?? [];
-    if (!sort) return base;
+    if (!sort) {
+      if (!groups) return base;
+      // Stable: rows keep the server's order inside each band.
+      const rank = new Map(groups.order.map((g, i) => [g.id, i]));
+      return [...base].sort(
+        (a, b) => (rank.get(groups.of(a)) ?? 99) - (rank.get(groups.of(b)) ?? 99),
+      );
+    }
 
     const column = columns.find((c) => c.id === sort.id);
     if (!column?.sortValue) return base;
@@ -138,7 +168,13 @@ export function DataTable<TRow>({
     return [...base].sort((a, b) =>
       compareValues(column.sortValue!(a), column.sortValue!(b), sort.direction),
     );
-  }, [query.data, sort, columns]);
+  }, [query.data, sort, columns, groups]);
+
+  useEffect(() => {
+    onRowsOrdered?.(rows.map(rowKey));
+    // rowKey and the callback are treated as stable; the order is what matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows]);
 
   function toggleSort(id: string) {
     setSort((current) => {
@@ -210,13 +246,44 @@ export function DataTable<TRow>({
       );
     }
 
-    return rows.map((row) => {
+    const banded = groups && !sort;
+    const bandCounts = new Map<string, number>();
+    if (banded) {
+      for (const row of rows) {
+        const id = groups.of(row);
+        bandCounts.set(id, (bandCounts.get(id) ?? 0) + 1);
+      }
+    }
+
+    return rows.flatMap((row, index) => {
       const key = rowKey(row);
       const isSelected = selection?.selected.has(key) ?? false;
+      const isActive = activeRowKey === key;
+      const band = banded ? groups.of(row) : null;
+      const startsBand = banded && (index === 0 || groups.of(rows[index - 1]!) !== band);
+      const bandLabel = band ? groups?.order.find((g) => g.id === band)?.label ?? band : null;
 
-      return (
+      const header =
+        startsBand && bandLabel ? (
+          <TableRow key={`band-${band}`} className="hover:bg-transparent">
+            <TableCell
+              colSpan={colSpan}
+              className="bg-[var(--band)] py-2 text-xs"
+              // A band label is a heading for the rows beneath it, not data.
+              role="rowheader"
+            >
+              <span className="text-foreground font-semibold">{bandLabel}</span>
+              <span className="text-muted-foreground ml-2 tabular-nums">
+                {bandCounts.get(band!) ?? 0}
+              </span>
+            </TableCell>
+          </TableRow>
+        ) : null;
+
+      const body = (
         <TableRow
           key={key}
+          aria-current={isActive ? "true" : undefined}
           data-state={isSelected ? "selected" : undefined}
           onClick={onRowClick ? () => onRowClick(row) : undefined}
           // A clickable row is a control, so it has to be reachable and
@@ -234,7 +301,17 @@ export function DataTable<TRow>({
                 }
               : undefined
           }
-          className={cn(onRowClick && "press-subtle cursor-pointer")}
+          className={cn(
+            onRowClick && "press-subtle cursor-pointer",
+            // The row open in the side panel. An inset bar on the leading edge
+            // rather than a fill, so it never competes with selection.
+            isActive && "bg-[var(--row-hover)] shadow-[inset_2px_0_0_var(--primary)]",
+          )}
+          ref={
+            isActive
+              ? (el: HTMLTableRowElement | null) => el?.scrollIntoView({ block: "nearest" })
+              : undefined
+          }
         >
           {selection ? (
             <TableCell
@@ -267,6 +344,8 @@ export function DataTable<TRow>({
           ))}
         </TableRow>
       );
+
+      return header ? [header, body] : [body];
     });
   }
 
@@ -345,8 +424,18 @@ export function DataTable<TRow>({
         <TableBody>{renderBody()}</TableBody>
       </Table>
 
-      {/* Pagination chrome. Disabled until the list endpoints report totals. */}
-      <div className="border-border flex flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Footer: result count, or the selection bar. It sticks to the bottom
+          of the viewport while rows are selected, so the bulk actions are in
+          reach after ticking a row halfway down a long shortlist. The disabled
+          Previous/Next buttons that sat here are gone: no list endpoint reports
+          totals, so they could never be pressed. */}
+      <div
+        className={cn(
+          "border-border flex flex-col gap-3 rounded-b-lg border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between",
+          selection && selection.selected.size > 0 &&
+            "bg-card/95 sticky bottom-0 z-10 shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.18)] backdrop-blur-sm",
+        )}
+      >
         {/* The footer doubles as the selection bar. A separate floating action
             bar would cover rows and add a surface that only exists sometimes;
             the count is already here and is exactly what selection changes. */}
@@ -366,19 +455,12 @@ export function DataTable<TRow>({
           </div>
         ) : (
           <p className="text-muted-foreground text-xs tabular-nums">
-            {query.isSuccess ? `${rows.length} result(s)` : "— results"}
+            {query.isSuccess
+              ? `${rows.length.toLocaleString()} ${rows.length === 1 ? "result" : "results"}`
+              : "Loading results"}
           </p>
         )}
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" disabled>
-            <ChevronLeft aria-hidden="true" />
-            Previous
-          </Button>
-          <Button variant="outline" size="sm" disabled>
-            Next
-            <ChevronRight aria-hidden="true" />
-          </Button>
-        </div>
+        {footnote ? <div className="type-caption sm:text-right">{footnote}</div> : null}
       </div>
     </div>
   );

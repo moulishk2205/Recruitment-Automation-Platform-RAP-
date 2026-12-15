@@ -33,7 +33,7 @@ const FULL_VIEWBOX = "320 100 950 620";
 /** Wordmark row only, descriptor line cropped out. */
 const WORDMARK_VIEWBOX = "320 90 950 470";
 /** The "R" alone, for the collapsed sidebar rail. */
-const MARK_VIEWBOX = "330 90 275 470";
+const MARK_VIEWBOX = "302 336 298 298";
 
 function Artwork({ viewBox, className }: { viewBox?: string; className?: string }) {
   return (

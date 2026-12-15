@@ -215,9 +215,20 @@ export const candidateSchema = z.object({
     .array(provenanceEntrySchema)
     .nullish()
     .transform((value) => value ?? []),
+  /**
+   * The requirement this candidate was sourced or added against. The backend
+   * has always sent it; it was stripped here because the schema did not list
+   * it, which left the candidate page unable to say what the person is being
+   * considered for.
+   */
+  requirementId: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? null),
   updatedAt: z.string().datetime(),
 });
 export type Candidate = z.infer<typeof candidateSchema>;
+export type CandidateStatus = Candidate["status"];
 
 /* ===========================================================================
  * Add from URL — `POST /requirements/:reqId/candidates/import-urls`

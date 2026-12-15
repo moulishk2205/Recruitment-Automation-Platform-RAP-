@@ -1,17 +1,24 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronRight, Download, Link2, Mail, Search, Upload } from "lucide-react";
+import { ChevronRight, Download, Link2, Mail, Search, Upload } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DataToolbar } from "@/components/shared/data-toolbar";
 import { DataTable } from "@/components/shared/data-table";
-import { REQUIREMENT_CANDIDATE_COLUMNS } from "@/apps/recruiter/components/candidate-columns";
+import {
+  MATCH_BANDS,
+  matchBandOf,
+  missingFactsNote,
+  REQUIREMENT_CANDIDATE_COLUMNS,
+  requirementShortlistColumns,
+} from "@/apps/recruiter/components/candidate-columns";
+import { CandidatePeek } from "@/apps/recruiter/components/candidate-peek";
 import { EmptyState, ErrorState, LoadingCards, LoadingTable } from "@/components/states";
 import { AiSourcingProgress } from "@/components/shared/ai-sourcing-progress";
 import { RecruiterCopilot } from "@/components/shared/recruiter-copilot";
@@ -38,6 +45,10 @@ import {
   RequirementOutreach,
 } from "@/apps/recruiter/components/requirement-tabs";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+/** "ON_HOLD" → "On hold". */
+const humanise = (value: string) =>
+  value.charAt(0) + value.slice(1).toLowerCase().replace(/_/g, " ");
 
 const STATUS_OPTIONS = [
   { value: "NEW", label: "New" },
@@ -100,6 +111,10 @@ export function RequirementWorkspaceView({ reqId }: { reqId: string }) {
     const params = new URLSearchParams();
     if (search) params.set("q", search);
     if (status) params.set("status", status);
+    const keep = searchParams.get("candidate");
+    if (keep) params.set("candidate", keep);
+    const tabParam = searchParams.get("tab");
+    if (tabParam) params.set("tab", tabParam);
     const next = params.toString();
     if (next === searchParams.toString()) return;
     router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false });
@@ -135,7 +150,7 @@ export function RequirementWorkspaceView({ reqId }: { reqId: string }) {
   // The server already applied the requirement, the status filter and the
   // search, so what came back is exactly what the table shows and what an
   // export should contain. No second, client-side notion of 'matching'.
-  const rows = candidates.data ?? [];
+  const rows = useMemo(() => candidates.data ?? [], [candidates.data]);
   const view = candidates;
   const publicId = requirement ? toPublicReqId(requirement.reference) : reqId;
 
@@ -150,7 +165,50 @@ export function RequirementWorkspaceView({ reqId }: { reqId: string }) {
    * value down the page; contact details belong on the candidate's own record,
    * which is now one click away.
    */
-  const columns = REQUIREMENT_CANDIDATE_COLUMNS;
+  const columns = useMemo(
+    () => (requirement ? requirementShortlistColumns(requirement, rows) : REQUIREMENT_CANDIDATE_COLUMNS),
+    [requirement, rows],
+  );
+  const groups = useMemo(() => ({ of: matchBandOf, order: MATCH_BANDS }), []);
+
+  /*
+   * Side panel. The open candidate lives in the URL (?candidate=) so a reload,
+   * the Back button and a pasted link all land on the same person.
+   */
+  const peekId = searchParams.get("candidate");
+  const [order, setOrder] = useState<readonly string[]>([]);
+  const onRowsOrdered = useCallback((keys: readonly string[]) => {
+    setOrder((prev) =>
+      prev.length === keys.length && prev.every((k, i) => k === keys[i]) ? prev : keys,
+    );
+  }, []);
+  const setPeek = useCallback(
+    (id: string | null) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (id) params.set("candidate", id);
+      else params.delete("candidate");
+      const next = params.toString();
+      router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false });
+    },
+    [pathname, router, searchParams],
+  );
+  // Tucked is a view choice, not a location, so it stays out of the URL: a
+  // reload or a shared link opens the panel. It is held against the candidate
+  // it was tucked on, so it clears in the same render the URL does; a plain
+  // flag would briefly reopen the panel while the URL caught up.
+  const [tuckedId, setTuckedId] = useState<string | null>(null);
+  if (peekId === null && tuckedId !== null) setTuckedId(null);
+  const peekTucked = peekId !== null && tuckedId === peekId;
+  const peekIndex = peekId ? order.indexOf(peekId) : -1;
+  const peekCandidate = peekId ? (rows.find((r) => r.id === peekId) ?? null) : null;
+  const stepPeek = useCallback(
+    (delta: -1 | 1) => {
+      if (peekIndex < 0) return;
+      const nextId = order[peekIndex + delta];
+      if (nextId) setPeek(nextId);
+    },
+    [order, peekIndex, setPeek],
+  );
 
   /**
    * The requirement's latest sourcing job.
@@ -238,13 +296,6 @@ export function RequirementWorkspaceView({ reqId }: { reqId: string }) {
         </ol>
       </nav>
 
-      <Button variant="text" size="sm" asChild className="-ml-1">
-        <Link href={ROUTES.recruiter.requirements}>
-          <ArrowLeft className="size-3.5" aria-hidden="true" />
-          Back to Requirements
-        </Link>
-      </Button>
-
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1">
           <p className="text-primary font-mono text-sm font-semibold">{publicId}</p>
@@ -270,7 +321,8 @@ export function RequirementWorkspaceView({ reqId }: { reqId: string }) {
 
         {requirement ? (
           <div className="flex shrink-0 items-center gap-2">
-            <Badge variant="primary">{requirement.status}</Badge>
+            {/* Sentence case: "OPEN" and "MEDIUM" were raw enum values. */}
+            <Badge variant="primary">{humanise(requirement.status)}</Badge>
             <Badge
               variant={
                 requirement.priority === "CRITICAL" || requirement.priority === "HIGH"
@@ -278,7 +330,7 @@ export function RequirementWorkspaceView({ reqId }: { reqId: string }) {
                   : "neutral"
               }
             >
-              {requirement.priority}
+              {humanise(requirement.priority)} priority
             </Badge>
           </div>
         ) : null}
@@ -502,7 +554,16 @@ export function RequirementWorkspaceView({ reqId }: { reqId: string }) {
             rowKey={(row) => row.id}
             // The same canonical detail route the global Candidates list uses.
             // One candidate, one record, regardless of how it was reached.
-            onRowClick={(row) => router.push(ROUTES.recruiter.candidateDetail(row.id))}
+            // Opens the side panel; the full profile is one link away inside
+            // it. Keeps the recruiter's place in the list.
+            onRowClick={(row) => {
+              setTuckedId(null);
+              setPeek(row.id);
+            }}
+            groups={groups}
+            activeRowKey={peekId}
+            onRowsOrdered={onRowsOrdered}
+            footnote={missingFactsNote(rows)}
             selection={{
               selected,
               onChange: setSelected,
@@ -540,6 +601,18 @@ export function RequirementWorkspaceView({ reqId }: { reqId: string }) {
             }}
             emptyTitle="No candidates match these filters"
             emptyDescription="Adjust the filters, or find candidates, add from URL or upload resumes."
+          />
+          <CandidatePeek
+            candidate={peekCandidate}
+            requirement={requirement}
+            reqId={reqId}
+            index={Math.max(peekIndex, 0)}
+            total={order.length}
+            onStep={stepPeek}
+            onClose={() => setPeek(null)}
+            tucked={peekTucked}
+            onTuck={() => setTuckedId(peekId)}
+            onUntuck={() => setTuckedId(null)}
           />
           <EmailCandidatesDialog
             open={emailIds.length > 0}

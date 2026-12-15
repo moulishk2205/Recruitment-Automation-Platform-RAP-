@@ -15,7 +15,13 @@ import { useRouter } from "next/navigation";
 import { apiClient, setSessionExpiredHandler } from "@/lib/api/client";
 import { authService, type LoginRequest } from "@/lib/api/services/auth.service";
 import { tokenStore } from "@/lib/auth/token-store";
-import { fullName, type AuthStatus, type AuthUser } from "@/lib/auth/types";
+import {
+  fullName,
+  type AuthStatus,
+  type AuthUser,
+  type LoginOutcome,
+  type LoginResponse,
+} from "@/lib/auth/types";
 import { resolvePermissions, type Permission, type Role } from "@/lib/rbac/permissions";
 import { isBackendConfigured } from "@/lib/config/env";
 import { env } from "@/lib/config/env";
@@ -28,7 +34,9 @@ interface AuthContextValue {
   roles: readonly Role[];
   permissions: ReadonlySet<Permission>;
   displayName: string;
-  login: (payload: LoginRequest) => Promise<void>;
+  /** Resolves to "mfa" when the account owes a second factor; no session exists until it is answered. */
+  login: (payload: LoginRequest) => Promise<LoginOutcome>;
+  verifyMfa: (challengeId: string, code: string) => Promise<void>;
   logout: (options?: { silent?: boolean }) => Promise<void>;
   /**
    * Development-only: establishes the local preview session so protected
@@ -191,12 +199,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [status, logout]);
 
-  const login = useCallback(async (payload: LoginRequest) => {
-    const result = await authService.login(payload);
+  /** Opens the session from a response that carries tokens. */
+  const openSession = useCallback((result: LoginResponse) => {
+    if (!result.tokens) {
+      throw new Error("The sign-in response carried no session.");
+    }
     tokenStore.set(result.tokens.accessToken, result.tokens.expiresIn);
     setUser(result.user);
     setStatus("authenticated");
   }, []);
+
+  const login = useCallback(
+    async (payload: LoginRequest): Promise<LoginOutcome> => {
+      const result = await authService.login(payload);
+      if (result.mfaRequired && result.mfaChallengeId) {
+        return { kind: "mfa", challengeId: result.mfaChallengeId, email: result.user.email };
+      }
+      openSession(result);
+      return { kind: "session" };
+    },
+    [openSession],
+  );
+
+  const verifyMfa = useCallback(
+    async (challengeId: string, code: string) => {
+      openSession(await authService.verifyMfa({ challengeId, code }));
+    },
+    [openSession],
+  );
 
   /**
    * Enter the local preview session.
@@ -227,13 +257,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       permissions,
       displayName: user ? fullName(user) : "",
       login,
+      verifyMfa,
       logout,
       enterDevPreview,
       hasPermission: (permission) => permissions.has(permission),
       hasAnyPermission: (required) => required.some((p) => permissions.has(p)),
       hasRole: (role) => (user?.roles ?? []).includes(role),
     }),
-    [status, user, permissions, login, logout, enterDevPreview],
+    [status, user, permissions, login, verifyMfa, logout, enterDevPreview],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

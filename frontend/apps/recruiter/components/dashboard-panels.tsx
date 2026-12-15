@@ -1,8 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
 import {
+  ArrowRight,
   Bot,
+  CheckCheck,
+  ChevronRight,
   CalendarClock,
   FileText,
   Handshake,
@@ -12,6 +16,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import type { ReactNode } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils/cn";
 import { STATUS_PRESENTATION } from "@/lib/config/brand";
 import type {
@@ -55,7 +63,7 @@ export function FunnelPanel({ stages }: { stages: readonly FunnelStage[] }) {
   const max = Math.max(...stages.map((s) => s.count), 1);
 
   return (
-    <ol className="space-y-3 p-5">
+    <ol className="space-y-3">
       {stages.map((stage, i) => {
         const previous = i > 0 ? stages[i - 1] : null;
         // Only meaningful when the previous stage actually had candidates;
@@ -107,7 +115,7 @@ export function PipelinePanel({ distribution }: { distribution: readonly Pipelin
   const total = distribution.reduce((sum, d) => sum + d.count, 0);
 
   return (
-    <div className="space-y-4 p-5">
+    <div className="space-y-4">
       {/* One stacked bar gives the shape of the pipeline at a glance; the list
           below gives the numbers. Segments with a zero count are dropped
           entirely rather than rendered at 0% width, which would otherwise
@@ -175,7 +183,7 @@ export function ActivityPanel({ entries }: { entries: readonly ActivityEntry[] }
         const byAgent = entry.agent !== null;
 
         return (
-          <li key={entry.id} className="flex items-start gap-3 px-5 py-3">
+          <li key={entry.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
             <span
               className={cn(
                 "mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-md)]",
@@ -206,5 +214,234 @@ export function ActivityPanel({ entries }: { entries: readonly ActivityEntry[] }
         );
       })}
     </ul>
+  );
+}
+
+/* ===========================================================================
+ * Desk strip.
+ *
+ * The second level of the page: six figures in the order work flows. They
+ * are reference, not the call to action, so they sit unboxed and smaller than
+ * the focus panel's number; spacing separates them, not borders.
+ * =========================================================================== */
+
+export interface DeskFigure {
+  key: string;
+  label: string;
+  value: number;
+  /** One short line under the number; omit rather than pad. */
+  note?: string | null;
+  href?: string;
+}
+
+export function DeskStrip({ figures }: { figures: readonly DeskFigure[] }) {
+  return (
+    <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 xl:grid-cols-6">
+      {figures.map((figure) => {
+        const body = (
+          <>
+            <dt className="type-label">{figure.label}</dt>
+            <dd className="font-heading text-foreground mt-1.5 text-2xl leading-none font-semibold tracking-[-0.02em] tabular-nums">
+              {figure.value.toLocaleString()}
+            </dd>
+            {figure.note ? <dd className="type-caption mt-1.5">{figure.note}</dd> : null}
+          </>
+        );
+        return figure.href ? (
+          <Link
+            key={figure.key}
+            href={figure.href}
+            className="hover:bg-muted/70 focus-visible:outline-ring -mx-2.5 -my-2 block rounded-[var(--radius-md)] px-2.5 py-2 transition-colors duration-[var(--duration-fast)] focus-visible:outline-2"
+          >
+            {body}
+          </Link>
+        ) : (
+          <div key={figure.key}>{body}</div>
+        );
+      })}
+    </dl>
+  );
+}
+
+/* ===========================================================================
+ * Focus panel.
+ *
+ * The first thing the eye lands on, and the only tinted surface on the page.
+ * One number answers "what is waiting on me?", one button starts the work,
+ * and the queue beside it says where the number comes from. Every line is
+ * derived from real records: new candidates on a requirement, and working
+ * requirements nobody has searched for yet.
+ * =========================================================================== */
+
+export interface AttentionItem {
+  id: string;
+  reqId: string;
+  title: string;
+  client: string;
+  kind: "review" | "empty";
+  count: number;
+  href: string;
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
+
+export function FocusPanel({
+  items,
+  partial,
+}: {
+  items: readonly AttentionItem[];
+  /** True when the candidate list hit its page cap, so counts are minimums. */
+  partial: boolean;
+}) {
+  const review = items.filter((i) => i.kind === "review");
+  const empty = items.filter((i) => i.kind === "empty");
+  const waiting = review.reduce((sum, i) => sum + i.count, 0);
+  const lead = review[0] ?? empty[0] ?? null;
+
+  return (
+    <section
+      aria-labelledby="focus-title"
+      className="bg-primary/[0.045] ring-primary/15 grid overflow-hidden rounded-xl ring-1 ring-inset lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] dark:bg-primary/[0.07]"
+    >
+      <div className="flex flex-col p-6 lg:p-7">
+        <h2 id="focus-title" className="type-label text-primary">
+          Waiting on you
+        </h2>
+
+        {waiting > 0 && lead ? (
+          <>
+            <p className="font-heading text-foreground mt-3 text-[3.5rem] leading-none font-semibold tracking-[-0.03em] tabular-nums">
+              {waiting.toLocaleString()}
+              {partial ? "+" : ""}
+            </p>
+            <p className="text-muted-foreground mt-2.5 max-w-[24rem] text-sm leading-relaxed">
+              new {plural(waiting, "candidate")} to review across {review.length}{" "}
+              {plural(review.length, "requirement")}.
+              {review.length > 1 ? " Start with the one that has the most." : null}
+            </p>
+            <div className="mt-6">
+              <Button asChild size="md">
+                <Link href={lead.href}>
+                  Review {lead.reqId}
+                  <ArrowRight aria-hidden="true" />
+                </Link>
+              </Button>
+            </div>
+          </>
+        ) : lead ? (
+          <>
+            <p className="font-heading text-foreground mt-3 text-2xl leading-tight font-semibold tracking-tight">
+              No new candidates to review
+            </p>
+            <p className="text-muted-foreground mt-2 max-w-[24rem] text-sm leading-relaxed">
+              {empty.length} working {plural(empty.length, "requirement")}{" "}
+              {plural(empty.length, "has", "have")} no candidates yet.
+            </p>
+            <div className="mt-6">
+              <Button asChild size="md">
+                <Link href={lead.href}>
+                  Find candidates for {lead.reqId}
+                  <ArrowRight aria-hidden="true" />
+                </Link>
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="font-heading text-foreground mt-3 flex items-center gap-2.5 text-2xl leading-tight font-semibold tracking-tight">
+              <CheckCheck className="text-primary size-6" aria-hidden="true" />
+              You&apos;re all caught up
+            </p>
+            <p className="text-muted-foreground mt-2 max-w-[24rem] text-sm leading-relaxed">
+              When a search finds new candidates, they wait here until you review them.
+            </p>
+          </>
+        )}
+      </div>
+
+      <div className="border-primary/15 border-t p-2 lg:border-t-0 lg:border-l lg:p-3">
+        <p className="type-label px-3 pt-2 pb-1.5">Review queue</p>
+        {items.length === 0 ? (
+          <p className="type-caption px-3 pb-3">Empty. Nothing needs a decision right now.</p>
+        ) : (
+          <ul>
+            {items.map((item) => (
+              <li key={item.id}>
+                <Link
+                  href={item.href}
+                  className="group hover:bg-background/80 focus-visible:outline-ring flex items-center gap-4 rounded-[var(--radius-md)] px-3 py-2.5 transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:-outline-offset-2"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-foreground truncate text-sm font-medium">{item.title}</p>
+                    <p className="type-caption truncate">
+                      <span className="text-primary font-mono font-semibold">{item.reqId}</span>
+                      <span aria-hidden="true"> · </span>
+                      {item.client}
+                    </p>
+                  </div>
+                  {item.kind === "review" ? (
+                    <p className="shrink-0 text-right">
+                      <span className="text-foreground block text-sm font-semibold tabular-nums">
+                        {item.count.toLocaleString()}
+                        {partial ? "+" : ""}
+                      </span>
+                      <span className="type-caption">new to review</span>
+                    </p>
+                  ) : (
+                    <p className="type-caption shrink-0">No candidates yet</p>
+                  )}
+                  <ChevronRight
+                    className="text-muted-foreground size-4 shrink-0 transition-transform duration-[var(--duration-fast)] group-hover:translate-x-0.5 motion-reduce:transition-none"
+                    aria-hidden="true"
+                  />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Same geometry as the focus panel, so nothing jumps when it loads. */
+export function FocusPanelSkeleton() {
+  return (
+    <div className="bg-primary/[0.045] ring-primary/15 grid rounded-xl ring-1 ring-inset lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] dark:bg-primary/[0.07]">
+      <div className="space-y-3 p-6 lg:p-7">
+        <Skeleton className="h-3 w-24 rounded" />
+        <Skeleton className="h-14 w-24 rounded-md" />
+        <Skeleton className="h-3 w-64 rounded" />
+        <Skeleton className="mt-6 h-10 w-44 rounded-[var(--radius-md)]" />
+      </div>
+      <div className="border-primary/15 space-y-2 border-t p-5 lg:border-t-0 lg:border-l">
+        <Skeleton className="h-3 w-24 rounded" />
+        <Skeleton className="h-10 w-full rounded-md" />
+        <Skeleton className="h-10 w-full rounded-md" />
+      </div>
+    </div>
+  );
+}
+
+/** A dashboard section with no box: heading, one-line purpose, content. */
+export function QuietSection({
+  title,
+  description,
+  className,
+  children,
+}: {
+  title: string;
+  description?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className={cn("min-w-0", className)}>
+      <header className="mb-4">
+        <h2 className="text-foreground text-sm font-semibold">{title}</h2>
+        {description ? <p className="type-caption mt-0.5">{description}</p> : null}
+      </header>
+      {children}
+    </section>
   );
 }

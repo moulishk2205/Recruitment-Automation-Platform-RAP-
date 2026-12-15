@@ -103,6 +103,13 @@ export class AiJobService {
     const result = await this.crewai
       .dispatch({ jobId: job.id, agent: job.agent, input: payload, correlationId: job.correlationId })
       .catch((e) => ({ accepted: false, reason: String(e) }));
+    // The AI service may finish and call back before this dispatch returns
+    // (serverless hosts run the job inline). Never overwrite a finished job.
+    const latest = await this.jobs.findById(job.id);
+    if (latest && ['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(String(latest.status))) {
+      await this.jobs.update(job.id, { attempts: job.attempts + 1 });
+      return;
+    }
     await this.jobs.update(job.id, {
       attempts: job.attempts + 1,
       status: result.accepted ? 'RUNNING' : 'QUEUED',

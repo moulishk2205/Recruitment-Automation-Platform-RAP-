@@ -24,6 +24,20 @@ const ACTIVE_REQUIREMENT_STATUSES = [
  * not own raw source data; it composes read models from the requirement,
  * pipeline, and candidate services.
  */
+/** How each candidate source is named in human-facing copy. */
+const SOURCE_NAME: Partial<Record<string, string>> = {
+  LINKEDIN: 'LinkedIn',
+  DICE: 'Dice',
+  MONSTER: 'Monster',
+  INTERNAL: 'talent pool',
+  REFERRAL: 'referral',
+  DIRECT: 'direct application',
+  HACKER_NEWS: 'Hacker News',
+  GITHUB: 'GitHub',
+  EMAIL_INBOX: 'resume inbox',
+  WEB: 'the web',
+};
+
 @Injectable()
 export class AnalyticsService {
   constructor(
@@ -175,8 +189,22 @@ export class AnalyticsService {
       },
     ];
 
+    /*
+     * Top of the funnel is everyone RAP has found, not only the people a
+     * recruiter has since dragged into a pipeline. Counting PipelineEntry rows
+     * in the SOURCED stage reported "Sourced 0" while a search had just
+     * returned fifteen candidates, because sourcing writes candidates, not
+     * pipeline entries. Every candidate record exists because someone sourced
+     * or added them, so the candidate total is the honest first stage. The
+     * larger of the two is taken so a pipeline that somehow outgrows the
+     * candidate table can never make the funnel shrink at its top.
+     */
+    const totalCandidates = Object.values(candidateStatus).reduce(
+      (sum: number, n) => sum + (Number(n) || 0),
+      0,
+    );
     const funnel: FunnelStage[] = [
-      { stage: 'SOURCED', count: stage[PipelineStage.SOURCED] ?? 0 },
+      { stage: 'SOURCED', count: Math.max(totalCandidates, stage[PipelineStage.SOURCED] ?? 0) },
       {
         stage: 'SCREENED',
         count:
@@ -321,13 +349,20 @@ export class AnalyticsService {
       });
     }
 
+    /*
+     * "Sourced" is dated by when the candidate was found (sourcedAt), not by
+     * updatedAt: shortlisting someone touches updatedAt, and the feed then
+     * claimed they had been "sourced 3 minutes ago". The source is spelled
+     * the way people say it, not as the enum.
+     */
     const cands = await this.candidates.recent(5);
     for (const c of cands) {
+      const source = c.source ? SOURCE_NAME[c.source] ?? c.source : null;
       entries.push({
         id: `act-cand-${c.id}`,
         type: 'CANDIDATE_SOURCED',
-        message: `Candidate ${c.firstName} ${c.lastName} sourced${c.source ? ` via ${c.source}` : ''}`,
-        occurredAt: c.updatedAt,
+        message: `Candidate ${c.firstName} ${c.lastName} sourced${source ? ` via ${source}` : ''}`,
+        occurredAt: c.sourcedAt ?? c.updatedAt,
         actor: null,
         agent: c.matchScore != null ? 'match-agent' : null,
       });

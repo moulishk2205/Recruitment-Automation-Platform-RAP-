@@ -70,6 +70,7 @@ export const candidatesService = {
         skill: params?.skill,
         minExperienceYears: params?.minExperienceYears,
         page: params?.page,
+        pageSize: params?.pageSize,
       },
     });
     return z.array(candidateSchema).parse(data);
@@ -118,6 +119,25 @@ export const candidatesService = {
       },
     );
     return z.array(candidateSchema).parse(data);
+  },
+
+  /**
+   * PATCH /requirements/:reqId/candidates/:candidateId — move a candidate
+   * within a requirement's shortlist (New, In progress, Shortlisted, Rejected).
+   *
+   * Scoped to the requirement on purpose: the shortlist decision belongs to
+   * this requirement, and the backend rejects a candidate that is not on it.
+   */
+  async updateStatus(
+    reqId: string,
+    candidateId: string,
+    status: Candidate["status"],
+  ): Promise<Candidate> {
+    const data = await apiClient.patch<unknown>(
+      `/requirements/${encodeURIComponent(reqId)}/candidates/${encodeURIComponent(candidateId)}`,
+      { status },
+    );
+    return candidateSchema.parse(data);
   },
 };
 

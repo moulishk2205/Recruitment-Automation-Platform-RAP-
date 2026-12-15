@@ -24,6 +24,8 @@ Contract changes required on the backend to consume these are documented in
 
 from __future__ import annotations
 
+import asyncio
+import os
 import uuid
 from typing import Any, Dict, List, Optional
 
@@ -195,6 +197,14 @@ async def start_sourcing_job(
     )
 
     await get_job_runner().submit(job, run)
+    # Serverless hosts (Vercel) freeze the process once the response is sent,
+    # which would kill a background run. There, finish the run (and its
+    # callback) before replying.
+    if os.getenv("AI_JOBS_INLINE", "").lower() == "true":
+        try:
+            await get_job_runner().wait(job_id, timeout=float(os.getenv("AI_JOBS_INLINE_TIMEOUT", "50")))
+        except asyncio.TimeoutError:
+            logger.warning("inline sourcing run exceeded its time budget | job_id=%s", job_id)
 
     logger.info(
         "sourcing job accepted",
