@@ -7,7 +7,7 @@ import { AppConfigService } from '@rap/config';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
-import { ForgotPasswordDto, MfaVerifyDto, ResetPasswordDto } from './dto/password.dto';
+import { ChangePasswordDto, ForgotPasswordDto, MfaVerifyDto, ResetPasswordDto } from './dto/password.dto';
 
 // S2: strict per-route limits on credential endpoints (defence against
 // credential stuffing / brute force), tighter than the global throttle.
@@ -56,6 +56,15 @@ export class AuthController {
   ) {
     await this.auth.logout(this.readRefreshCookie(req), user?.id);
     this.clearRefreshCookie(res);
+  }
+
+  @Post('change-password')
+  @ApiBearerAuth('access-token')
+  @Throttle(AUTH_THROTTLE)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Change your own password (needs the current one)' })
+  async changePassword(@Body() dto: ChangePasswordDto, @CurrentUser() user: AuthenticatedUser) {
+    await this.auth.changePassword(user.id, dto);
   }
 
   @Get('me')

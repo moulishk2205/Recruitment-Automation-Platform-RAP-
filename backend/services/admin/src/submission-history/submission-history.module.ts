@@ -6,6 +6,7 @@ import {
   InMemorySubmissionHistoryRepository,
   SUBMISSION_HISTORY_REPOSITORY,
 } from './submission-history.entity';
+import { RdbAccessService } from './rdb-access.service';
 import { SubmissionHistoryService } from './submission-history.service';
 
 /** Management reporting over imported client-submission history. */
@@ -13,6 +14,7 @@ import { SubmissionHistoryService } from './submission-history.service';
   controllers: [SubmissionHistoryController],
   providers: [
     SubmissionHistoryService,
+    RdbAccessService,
     repositoryProvider(
       SUBMISSION_HISTORY_REPOSITORY,
       InMemorySubmissionHistoryRepository,

@@ -25,6 +25,12 @@ export enum ErrorCode {
   MFA_REQUIRED = 'MFA_REQUIRED',
   MFA_INVALID = 'MFA_INVALID',
   PASSWORD_POLICY = 'PASSWORD_POLICY',
+  /** Requirement Database: no access pass, or it expired. */
+  RDB_LOCKED = 'RDB_LOCKED',
+  /** Requirement Database: wrong passcode. */
+  RDB_PASSCODE_INVALID = 'RDB_PASSCODE_INVALID',
+  /** Requirement Database: no passcode has been set on the server yet. */
+  RDB_NOT_CONFIGURED = 'RDB_NOT_CONFIGURED',
 
   // Domain / workflow
   INVALID_STATE_TRANSITION = 'INVALID_STATE_TRANSITION',

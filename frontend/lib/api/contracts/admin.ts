@@ -164,3 +164,17 @@ export const submissionHistorySchema = z.object({
   lastImportedAt: z.string().nullable(),
 });
 export type SubmissionHistory = z.infer<typeof submissionHistorySchema>;
+
+/** `GET /admin/submission-history/status` */
+export const rdbStatusSchema = z.object({
+  configured: z.boolean(),
+  unlockMinutes: z.number(),
+});
+export type RdbStatus = z.infer<typeof rdbStatusSchema>;
+
+/** `POST /admin/submission-history/unlock` — a short pass bound to the signed-in user. */
+export const rdbPassSchema = z.object({
+  accessToken: z.string(),
+  expiresAt: z.string(),
+});
+export type RdbPass = z.infer<typeof rdbPassSchema>;

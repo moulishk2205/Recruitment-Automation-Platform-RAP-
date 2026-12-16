@@ -15,7 +15,7 @@ import {
   ErrorCode,
 } from '@rap/shared';
 import { LoginDto } from './dto/login.dto';
-import { ForgotPasswordDto, MfaVerifyDto, ResetPasswordDto } from './dto/password.dto';
+import { ChangePasswordDto, ForgotPasswordDto, MfaVerifyDto, ResetPasswordDto } from './dto/password.dto';
 import { LoginAttemptService } from './login-attempt.service';
 import { MfaChallengeService } from './mfa-challenge.service';
 import type { User } from '@rap/admin';
@@ -253,6 +253,34 @@ export class AuthService {
       actorId: sub,
       metadata: { stage: 'completed' },
     });
+  }
+
+  /**
+   * Signed-in password change. Requires the current password, so a stolen
+   * access token alone cannot take over the account.
+   */
+  async changePassword(userId: string, dto: ChangePasswordDto): Promise<void> {
+    const user = await this.users.findEntityById(userId);
+    const ok = user ? await this.users.verifyCredentials(user.email, dto.currentPassword) : null;
+    if (!user || !ok) {
+      await this.audit.record({
+        action: AuditAction.AUTH_PASSWORD_CHANGED,
+        actorId: userId,
+        success: false,
+        metadata: { reason: 'wrong_current_password' },
+      });
+      // 400, not 401: a 401 would make the client think the session expired.
+      throw new AppException(ErrorCode.INVALID_CREDENTIALS, 'Your current password is not correct.', {
+        status: HttpStatus.BAD_REQUEST,
+      });
+    }
+    if (dto.currentPassword === dto.newPassword) {
+      throw new AppException(ErrorCode.PASSWORD_POLICY, 'Choose a password you have not used here before.', {
+        status: HttpStatus.BAD_REQUEST,
+      });
+    }
+    await this.users.setPassword(userId, dto.newPassword);
+    await this.audit.record({ action: AuditAction.AUTH_PASSWORD_CHANGED, actorId: userId, success: true });
   }
 
   /** Verify an MFA challenge and, on success, issue the session (S4). */

@@ -21,3 +21,4 @@ export * from './teams/teams.entities';
 export * from './submission-history/submission-history.module';
 export * from './submission-history/submission-history.service';
 export * from './submission-history/submission-history.entity';
+export * from './submission-history/rdb-access.service';

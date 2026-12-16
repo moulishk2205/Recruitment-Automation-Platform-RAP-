@@ -1,8 +1,8 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Download, Lock, Search, X } from "lucide-react";
+import { Download, Lock, LockOpen, Search, X } from "lucide-react";
 
 import { Can } from "@/components/auth/can";
 import { ForbiddenState } from "@/components/auth/forbidden-state";
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import type { SubmissionHistory } from "@/lib/api/contracts/admin";
+import { ApiError } from "@/lib/api/errors";
 import { adminKeys, submissionHistoryService } from "@/lib/api/services/admin.services";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { downloadCsv } from "@/lib/utils/export-csv";
@@ -20,6 +21,7 @@ import { cn } from "@/lib/utils/cn";
 
 import { BreakdownChart, VendorLegend } from "./history-charts";
 import { GroupedList, RecordsTable } from "./history-tables";
+import { RdbGate, type RdbSession } from "./rdb-gate";
 import {
   DIMENSIONS,
   DIMENSION_BY_ID,
@@ -276,8 +278,9 @@ function Explorer({ data }: { data: SubmissionHistory }) {
 
 /**
  * Requirement Database (RDB): management view over the client submissions
- * imported from the vendor reports. Admins and owners only; the backend enforces
- * submission_history:view and this page only mirrors it.
+ * imported from the vendor reports. Two locks, both enforced by the server:
+ * the ADMIN / SUPER_ADMIN permission submission_history:view, and the RDB
+ * passcode (see RdbGate). This page only mirrors them.
  */
 export function RequirementDatabaseView() {
   return (
@@ -288,12 +291,6 @@ export function RequirementDatabaseView() {
 }
 
 function RequirementDatabaseContent() {
-  const query = useQuery({
-    queryKey: adminKeys.submissionHistory(),
-    queryFn: () => submissionHistoryService.get(),
-    staleTime: 5 * 60_000,
-  });
-
   return (
     <>
       <PageHeader
@@ -306,6 +303,42 @@ function RequirementDatabaseContent() {
           </Badge>
         }
       />
+      <RdbGate>{(session) => <UnlockedRdb session={session} />}</RdbGate>
+    </>
+  );
+}
+
+function lockTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function UnlockedRdb({ session }: { session: RdbSession }) {
+  const { pass, lock } = session;
+  const query = useQuery({
+    queryKey: [...adminKeys.submissionHistory(), pass.accessToken],
+    queryFn: () => submissionHistoryService.get(pass.accessToken),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+
+  // The server says the pass is no longer good (expired, or the passcode changed).
+  const lockedByServer = query.error instanceof ApiError && query.error.code === "RDB_LOCKED";
+  useEffect(() => {
+    if (lockedByServer) lock();
+  }, [lockedByServer, lock]);
+
+  return (
+    <>
+      <div className="border-border bg-success/5 -mt-2 mb-5 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border px-4 py-2.5">
+        <p className="text-sm">
+          <LockOpen className="text-success mr-1.5 inline size-4 align-[-3px]" aria-hidden="true" />
+          Unlocked. Locks again at <span className="font-medium tabular-nums">{lockTime(pass.expiresAt)}</span>.
+        </p>
+        <Button size="sm" variant="outline" onClick={lock}>
+          <Lock aria-hidden="true" />
+          Lock now
+        </Button>
+      </div>
       <AsyncContent
         query={query}
         resource="Requirement Database"
@@ -322,7 +355,7 @@ function RequirementDatabaseContent() {
             </div>
           ) : (
             <>
-              <p className="type-caption -mt-3 mb-5">
+              <p className="type-caption mb-5">
                 {data.total.toLocaleString()} submissions
                 {data.lastImportedAt ? `, last updated ${formatDate(data.lastImportedAt.slice(0, 10))}` : ""}.
               </p>

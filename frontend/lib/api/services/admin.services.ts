@@ -6,6 +6,8 @@ import {
   auditLogSchema,
   invoiceSchema,
   masterDataSchema,
+  rdbPassSchema,
+  rdbStatusSchema,
   submissionHistorySchema,
   subscriptionSchema,
   type AdminUser,
@@ -15,6 +17,8 @@ import {
   type CreateUserValues,
   type Invoice,
   type MasterData,
+  type RdbPass,
+  type RdbStatus,
   type SubmissionHistory,
   type Subscription,
   type UpdateUserValues,
@@ -140,14 +144,35 @@ export const adminKeys = {
   subscriptions: () => ["admin", "billing", "subscriptions"] as const,
   masterData: () => ["admin", "master-data"] as const,
   submissionHistory: () => ["admin", "submission-history"] as const,
+  rdbStatus: () => ["admin", "submission-history", "status"] as const,
 };
 
-/** Imported client-submission history (management reporting, ADMIN / SUPER_ADMIN). */
+/**
+ * Requirement Database (RDB): imported client-submission history for ADMIN /
+ * SUPER_ADMIN. Reading it needs a second lock: the RDB passcode is exchanged for
+ * a short pass, sent with every data request. The pass lives only in memory.
+ */
+export const RDB_ACCESS_HEADER = "x-rdb-access";
+
 export const submissionHistoryService = {
+  /** GET /admin/submission-history/status */
+  async status(): Promise<RdbStatus> {
+    return rdbStatusSchema.parse(await apiClient.get<unknown>("/admin/submission-history/status"));
+  },
+
+  /** POST /admin/submission-history/unlock */
+  async unlock(passcode: string): Promise<RdbPass> {
+    return rdbPassSchema.parse(
+      await apiClient.post<unknown>("/admin/submission-history/unlock", { passcode }),
+    );
+  },
+
   /** GET /admin/submission-history — every record; the screen slices it locally. */
-  async get(): Promise<SubmissionHistory> {
+  async get(accessToken: string): Promise<SubmissionHistory> {
     return submissionHistorySchema.parse(
-      await apiClient.get<unknown>("/admin/submission-history"),
+      await apiClient.get<unknown>("/admin/submission-history", {
+        headers: { [RDB_ACCESS_HEADER]: accessToken },
+      }),
     );
   },
 };

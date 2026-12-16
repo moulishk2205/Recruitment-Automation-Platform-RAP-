@@ -4,3 +4,5 @@
 /storage
 /Dockerfile
 /dist
+/.env.local
+/.env.*.local

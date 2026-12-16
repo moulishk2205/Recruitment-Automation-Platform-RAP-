@@ -4,13 +4,13 @@ import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ChangePasswordDialog } from "@/components/auth/change-password-dialog";
 import { PageHeader } from "@/components/shared/page-header";
 import { BackendPendingState } from "@/components/states/backend-pending-state";
 import { useAuth } from "@/hooks/use-auth";
@@ -142,12 +142,10 @@ export function SettingsView() {
                 <div>
                   <p className="text-sm font-medium">Password</p>
                   <p className="text-muted-foreground text-xs">
-                    Rotation requires <code className="font-mono">POST /auth/change-password</code>.
+                    You need your current password to set a new one.
                   </p>
                 </div>
-                <Button variant="outline" size="sm" disabled>
-                  Change
-                </Button>
+                <ChangePasswordDialog />
               </div>
               <div className="border-border rounded-lg border">
                 <BackendPendingState
