@@ -51,6 +51,7 @@ export const ROUTES = {
     auditLogs: "/admin/audit-logs",
     billing: "/admin/billing",
     masterData: "/admin/master-data",
+    requirementDatabase: "/admin/requirement-database",
     settings: "/admin/settings",
   },
 

@@ -744,3 +744,50 @@ model OutreachEmail {
   @@index([batchId])
   @@index([idempotencyKey])
 }
+
+// ---- Historical client submissions (management reporting) -------------------
+/// One row per consultant submitted to a client, imported from the vendor-wise
+/// "Client Submission Report" workbooks the business kept before RAP. These
+/// predate platform requirements and candidates, so they carry no foreign keys.
+///
+/// Raw cell values are kept next to every normalized column, so a reader can
+/// always see what the sheet actually said. Unknowns stay NULL; the importer
+/// never guesses. (sourceFile, sourceSheet, sourceRow) makes re-imports upserts.
+/// Read access is ADMIN / SUPER_ADMIN only (submission_history:view).
+model ClientSubmissionRecord {
+  id             String    @id @default(uuid())
+  sourceFile     String
+  sourceSheet    String
+  sourceRow      Int
+  serialNo       Int?
+  submittedOn    DateTime? @db.Date
+  dateRaw        String?
+  dateIssue      String?
+  vendor         String
+  clientRaw      String?
+  client         String?
+  intermediary   String?
+  jobTitle       String
+  roleFamily     String
+  seniority      String
+  locationRaw    String?
+  city           String?
+  state          String?
+  region         String?
+  country        String?
+  workMode       String
+  consultantName String?
+  rateRaw        String?
+  rateAmount     Float?
+  taxTerm        String?
+  feedbackRaw    String?
+  outcome        String
+  recruiterName  String?
+  importedAt     DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([sourceFile, sourceSheet, sourceRow])
+  @@index([submittedOn])
+  @@index([vendor])
+  @@index([client])
+}

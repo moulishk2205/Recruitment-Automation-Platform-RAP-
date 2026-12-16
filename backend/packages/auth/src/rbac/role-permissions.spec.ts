@@ -51,6 +51,13 @@ describe('RBAC role → permission resolution', () => {
     }
   });
 
+  it('limits submission history to admins and owners', () => {
+    const holders = Object.values(Role).filter((role) =>
+      resolvePermissions([role]).includes(Permission.SUBMISSION_HISTORY_READ),
+    );
+    expect(holders.sort()).toEqual([Role.ADMIN, Role.SUPER_ADMIN].sort());
+  });
+
   it('routes roles to their landing pages (matches the frontend)', () => {
     expect(homeRouteForRole(Role.RECRUITER)).toBe('/recruiter/dashboard');
     expect(homeRouteForRole(Role.ADMIN)).toBe('/admin/dashboard');

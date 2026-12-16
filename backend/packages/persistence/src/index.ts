@@ -18,3 +18,4 @@ export * from './repositories/prisma-recruiter.repositories';
 export * from './repositories/prisma-admin.repositories';
 export * from './repositories/prisma-platform.repositories';
 export * from './repositories/prisma-outreach.repositories';
+export * from './repositories/prisma-submission-history.repository';

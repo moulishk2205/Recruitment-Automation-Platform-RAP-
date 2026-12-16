@@ -6,6 +6,7 @@ import {
   auditLogSchema,
   invoiceSchema,
   masterDataSchema,
+  submissionHistorySchema,
   subscriptionSchema,
   type AdminUser,
   type AdminUserListParams,
@@ -14,6 +15,7 @@ import {
   type CreateUserValues,
   type Invoice,
   type MasterData,
+  type SubmissionHistory,
   type Subscription,
   type UpdateUserValues,
 } from "@/lib/api/contracts/admin";
@@ -137,4 +139,15 @@ export const adminKeys = {
   invoices: () => ["admin", "billing", "invoices"] as const,
   subscriptions: () => ["admin", "billing", "subscriptions"] as const,
   masterData: () => ["admin", "master-data"] as const,
+  submissionHistory: () => ["admin", "submission-history"] as const,
+};
+
+/** Imported client-submission history (management reporting, ADMIN / SUPER_ADMIN). */
+export const submissionHistoryService = {
+  /** GET /admin/submission-history — every record; the screen slices it locally. */
+  async get(): Promise<SubmissionHistory> {
+    return submissionHistorySchema.parse(
+      await apiClient.get<unknown>("/admin/submission-history"),
+    );
+  },
 };

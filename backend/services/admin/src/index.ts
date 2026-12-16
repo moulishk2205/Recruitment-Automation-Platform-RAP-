@@ -18,3 +18,6 @@ export * from './operations/domain/operations.entities';
 export * from './teams/teams.module';
 export * from './teams/teams.service';
 export * from './teams/teams.entities';
+export * from './submission-history/submission-history.module';
+export * from './submission-history/submission-history.service';
+export * from './submission-history/submission-history.entity';

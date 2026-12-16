@@ -120,3 +120,47 @@ export interface AdminUserListParams {
   status?: string;
   page?: number;
 }
+
+/**
+ * `GET /admin/submission-history` — client submissions imported from the
+ * vendor-wise "Client Submission Report" workbooks. Management only
+ * (submission_history:view). `null` always means "the sheet did not record it".
+ */
+export const submissionHistoryRecordSchema = z.object({
+  id: z.string(),
+  sourceFile: z.string(),
+  sourceSheet: z.string(),
+  sourceRow: z.number(),
+  serialNo: z.number().nullable(),
+  submittedOn: z.string().nullable(),
+  dateRaw: z.string().nullable(),
+  dateIssue: z.string().nullable(),
+  vendor: z.string(),
+  clientRaw: z.string().nullable(),
+  client: z.string().nullable(),
+  intermediary: z.string().nullable(),
+  jobTitle: z.string(),
+  roleFamily: z.string(),
+  seniority: z.string(),
+  locationRaw: z.string().nullable(),
+  city: z.string().nullable(),
+  state: z.string().nullable(),
+  region: z.string().nullable(),
+  country: z.string().nullable(),
+  workMode: z.string(),
+  consultantName: z.string().nullable(),
+  rateRaw: z.string().nullable(),
+  rateAmount: z.number().nullable(),
+  taxTerm: z.string().nullable(),
+  feedbackRaw: z.string().nullable(),
+  outcome: z.string(),
+  recruiterName: z.string().nullable(),
+});
+export type SubmissionHistoryRecord = z.infer<typeof submissionHistoryRecordSchema>;
+
+export const submissionHistorySchema = z.object({
+  records: z.array(submissionHistoryRecordSchema),
+  total: z.number(),
+  lastImportedAt: z.string().nullable(),
+});
+export type SubmissionHistory = z.infer<typeof submissionHistorySchema>;

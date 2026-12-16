@@ -155,6 +155,9 @@ const ADMIN: readonly Permission[] = Array.from(
     P.NOTIFICATION_SEND,
     P.COMPLIANCE_REPORT_READ,
     P.BILLING_READ,
+    // Management reporting over imported submission history. Deliberately
+    // not granted to recruiters, managers or auditors.
+    P.SUBMISSION_HISTORY_READ,
     P.BILLING_MANAGE,
     // Full operations / teams / accounts / AI management
     P.SLA_MANAGE,

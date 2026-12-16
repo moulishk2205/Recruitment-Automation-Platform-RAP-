@@ -77,6 +77,8 @@ export enum Permission {
   REPORT_VIEW = 'report:view',
   REPORT_EXPORT = 'report:export',
   COMPLIANCE_REPORT_READ = 'compliance:report:read',
+  /** Historical client-submission records (management only: ADMIN, SUPER_ADMIN). */
+  SUBMISSION_HISTORY_READ = 'submission_history:view',
 
   // Billing / subscriptions
   BILLING_READ = 'billing:view',

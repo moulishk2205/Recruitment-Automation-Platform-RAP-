@@ -1,5 +1,6 @@
 import {
   Activity,
+  ChartColumnStacked,
   CreditCard,
   Database,
   LayoutDashboard,
@@ -28,6 +29,17 @@ export const ADMIN_NAVIGATION: readonly NavSection[] = [
         href: ROUTES.admin.dashboard,
         icon: LayoutDashboard,
         permissions: [PERMISSIONS.USER_VIEW],
+      },
+    ],
+  },
+  {
+    label: "Insights",
+    items: [
+      {
+        label: "Requirement Database",
+        href: ROUTES.admin.requirementDatabase,
+        icon: ChartColumnStacked,
+        permissions: [PERMISSIONS.SUBMISSION_HISTORY_VIEW],
       },
     ],
   },

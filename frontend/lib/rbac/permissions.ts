@@ -69,6 +69,8 @@ export const PERMISSIONS = {
   // Reporting
   REPORT_VIEW: "report:view",
   REPORT_EXPORT: "report:export",
+  /** Imported client-submission history. Management only: ADMIN and SUPER_ADMIN. */
+  SUBMISSION_HISTORY_VIEW: "submission_history:view",
 
   // Administration
   USER_VIEW: "user:view",
@@ -208,6 +210,7 @@ const ADMIN_PERMISSIONS: readonly Permission[] = [
   PERMISSIONS.BILLING_MANAGE,
   PERMISSIONS.NOTIFICATION_VIEW,
   PERMISSIONS.INTEGRATION_VIEW,
+  PERMISSIONS.SUBMISSION_HISTORY_VIEW,
 ];
 
 /** Static role → permission map. */
